@@ -1,6 +1,6 @@
 "use server";
 
-import { getUserInfo, sendPoints, createBill, PteronApiError } from "@/lib/pteron";
+import { getUserInfo, sendPoints, createBill, PteronApiError, getProjectInfo } from "@/lib/pteron";
 import { Project, Transaction, CreateBillResponse } from "@/types/pteron";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
@@ -16,11 +16,7 @@ export interface ActionResult<T> {
  */
 export async function fetchProjectInfo(): Promise<ActionResult<Project>> {
 	try {
-		//  const project = await getProjectInfo();
-        const project:Project = {
-            id: "demo-project-id",
-            name: "Demo Project",
-            balance: 1000,}
+		const project = await getProjectInfo();
 		return { success: true, data: project };
 	} catch (error) {
 		console.error("fetchProjectInfo error:", error);
@@ -39,7 +35,7 @@ export async function fetchProjectInfo(): Promise<ActionResult<Project>> {
  */
 export async function givePoints(): Promise<ActionResult<Transaction>> {
 	const targetUserId = process.env.PTERON_TARGET_USER_ID;
-	
+
 	if (!targetUserId) {
 		return { success: false, error: "送金先ユーザーが設定されていません" };
 	}
@@ -52,10 +48,10 @@ export async function givePoints(): Promise<ActionResult<Transaction>> {
 			"ポイント獲得ボタンから送金",
 			requestId
 		);
-		
+
 		// ページを再検証して最新のデータを表示
 		revalidatePath("/");
-		
+
 		return { success: true, data: transaction };
 	} catch (error) {
 		if (error instanceof PteronApiError) {
@@ -76,7 +72,7 @@ export async function givePoints(): Promise<ActionResult<Transaction>> {
  */
 export async function requestPoints(): Promise<ActionResult<CreateBillResponse>> {
 	const targetUserId = process.env.PTERON_PROJECT_ID;
-	
+
 	if (!targetUserId) {
 		return { success: false, error: "ユーザーが設定されていません" };
 	}
@@ -95,7 +91,7 @@ export async function requestPoints(): Promise<ActionResult<CreateBillResponse>>
 			`${baseUrl}/?payment=cancel`,
 			"ポイント送金ボタンから請求"
 		);
-		
+
 		return { success: true, data: bill };
 	} catch (error) {
 		if (error instanceof PteronApiError) {
@@ -115,7 +111,7 @@ export async function fetchUserBalance(): Promise<ActionResult<Project>> {
 	try {
 		const headersList = await headers();
 		const userId = headersList.get("X-Forwarded-User");
-		
+
 		if (!userId) {
 			return { success: false, error: "ユーザーIDが取得できません" };
 		}
@@ -140,18 +136,13 @@ export async function fetchUserBalance(): Promise<ActionResult<Project>> {
 export async function fetchProjectBalance(): Promise<ActionResult<Project>> {
 	try {
 		const projectId = process.env.PTERON_PROJECT_ID;
-		
+
 		if (!projectId) {
 			return { success: false, error: "プロジェクトIDが設定されていません" };
 		}
 
-		// const projectInfo = await getProjectInfoById(projectId);
-        const project: Project = {
-            id: "demo-project-id",
-            name: "Demo Project",
-            balance: 1000,
-        };
-		return { success: true, data: project };
+		const projectInfo = await getProjectInfo();
+		return { success: true, data: projectInfo };
 	} catch (error) {
 		console.error("fetchProjectBalance error:", error);
 		if (error instanceof PteronApiError) {
