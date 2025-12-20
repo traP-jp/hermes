@@ -51,7 +51,7 @@
 		"intl-messageformat": "10.7.16",
 		"lucide-react": "^0.542.0",
 		"modal]": "link:@heroui/modal]",
-		"next": "15.4.7",
+		"next": "15.5.9",
 		"next-auth": "5.0.0-beta.29",
 		"next-themes": "0.4.6",
 		"postcss": "^8.5.6",
@@ -59,7 +59,9 @@
 		"react": "19.1.0",
 		"react-dom": "19.1.0",
 		"sharp": "^0.34.3",
-		"traq-bot-ts": "^1.5.2"
+		"traq-bot-ts": "^1.5.2",
+		"tailwind-variants": "2.0.1",
+		"tailwindcss": "^4.1.12"
 	},
 	"devDependencies": {
 		"@eslint/eslintrc": "^3",
@@ -89,8 +91,6 @@
 		"postcss": "8.5.6",
 		"prettier": "^3.6.2",
 		"prisma": "^6.15.0",
-		"tailwind-variants": "2.0.1",
-		"tailwindcss": "^4.1.12",
 		"typescript": "^5"
 	},
 	"packageManager": "pnpm@10.15.1+sha512.34e538c329b5553014ca8e8f4535997f96180a1d0f614339357449935350d924e22f8614682191264ec33d1462ac21561aff97f6bb18065351c162c7e8f6de67"
