@@ -1,0 +1,4 @@
+.git
+generated/prisma/
+*.md
+.env.local
