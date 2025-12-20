@@ -1,11 +1,20 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
+import { Suspense } from "react";
 import { Button } from "@heroui/button";
 import { Card, CardBody, CardHeader, CardFooter } from "@heroui/card";
 import { Divider } from "@heroui/divider";
 
 export default function MockPaymentPage() {
+  return (
+    <Suspense fallback={<div>Loading...</div>}>
+      <MockPaymentContent />
+    </Suspense>
+  );
+}
+
+function MockPaymentContent() {
   const searchParams = useSearchParams();
   const successUrl = searchParams.get("success_url");
   const cancelUrl = searchParams.get("cancel_url");
