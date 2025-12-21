@@ -77,46 +77,6 @@ export async function givePoints(): Promise<ActionResult<Transaction>> {
 }
 
 /**
- * ユーザーに10ポイントの請求を作成（ユーザーがプロジェクトに送金）
- */
-export async function requestPoints(): Promise<ActionResult<CreateBillResponse>> {
-	// 現在のURLを取得してコールバックURLを構築
-	const headersList = await headers();
-	const host = headersList.get("host") || "localhost:3000";
-	const protocol = headersList.get("x-forwarded-proto") || "http";
-	const baseUrl = `${protocol}://${host}`;
-
-	// リクエストユーザーの traP ID を取得（X-Forwarded-Userヘッダーから）
-	const targetUser = headersList.get("X-Forwarded-User") || process.env.PTERON_USER_ID;
-
-	console.log(`[requestPoints] targetUser: ${targetUser}, baseUrl: ${baseUrl}`);
-
-	if (!targetUser) {
-		return { success: false, error: "ユーザー情報が取得できません" };
-	}
-
-	try {
-		const bill = await createBill(
-			targetUser,
-			10,
-			`${baseUrl}/`, // 支払い完了時の戻り先
-			`${baseUrl}/`, // キャンセル時の戻り先
-			"ポイント送金ボタンから請求"
-		);
-
-		return { success: true, data: bill };
-	} catch (error) {
-		if (error instanceof PteronApiError) {
-			if (error.statusCode === 400) {
-				return { success: false, error: "ユーザーが見つからないか金額が不正です" };
-			}
-			return { success: false, error: error.message };
-		}
-		return { success: false, error: "請求の作成に失敗しました" };
-	}
-}
-
-/**
  * プロジェクトの残高を取得（プロジェクト IDを使用）
  */
 export async function fetchProjectBalance(): Promise<ActionResult<Project>> {
@@ -142,104 +102,126 @@ export async function fetchProjectBalance(): Promise<ActionResult<Project>> {
 	}
 }
 
-/**
- * スロットを回す
- */
-export async function spinSlot(betAmount: number): Promise<ActionResult<SlotResult>> {
-	try {
-		const headersList = await headers();
-		const userId = headersList.get("X-Forwarded-User") || "unknown";
-
-		console.log(`[spinSlot] User: ${userId}, BetAmount: ${betAmount}`);
-
-		// (ユーザー／プロジェクト情報は請求後に再取得します)
-
-		// スロット結果をシミュレート
-		const reel1 = Math.floor(Math.random() * 10) as 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
-		const reel2 = Math.floor(Math.random() * 10) as 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
-		const reel3 = Math.floor(Math.random() * 10) as 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
-
-		// 勝敗を判定
-		let matchType: "none" | "two" | "three" | "jackpot" = "none";
-		if (reel1 === reel2 && reel2 === reel3 && reel1 === SLOT_CONFIG.JACKPOT_SYMBOL) {
-			matchType = "jackpot";
-		} else if (reel1 === reel2 && reel2 === reel3) {
-			matchType = "three";
-		} else if (reel1 === reel2 || reel2 === reel3 || reel1 === reel3) {
-			matchType = "two";
-		}
-
-		// 配当を計算
-		let winAmount = 0;
-		switch (matchType) {
-			case "jackpot":
-				winAmount = betAmount * SLOT_CONFIG.JACKPOT_MULTIPLIER;
-				break;
-			case "three":
-				winAmount = betAmount * SLOT_CONFIG.THREE_MATCH_MULTIPLIER;
-				break;
-			case "two":
-				winAmount = betAmount * SLOT_CONFIG.TWO_MATCH_MULTIPLIER;
-				break;
-			case "none":
-			default:
-				winAmount = 0;
-		}
-
-		// ユーザーへ請求を作成して支払いを促す（ユーザー→プロジェクトの支払いは請求フローで行う）
-		const headersList2 = await headers();
-		const host = headersList2.get("host") || "localhost:3000";
-		const protocol = headersList2.get("x-forwarded-proto") || "http";
-		const baseUrl = `${protocol}://${host}`;
-
-		let bill: CreateBillResponse | null = null;
+	/**
+	 * スロットを回す
+	 */
+	export async function spinSlot(betAmount: number): Promise<ActionResult<SlotResult>> {
 		try {
-			bill = await createBill(
-				userId,
-				betAmount,
-				`${baseUrl}/`,
-				`${baseUrl}/`,
-				"スロット賭け金"
-			);
+			const headersList = await headers();
+			const userId = headersList.get("X-Forwarded-User") || "unknown";
+			const host = headersList.get("host") || "localhost:3000";
+			const protocol = headersList.get("x-forwarded-proto") || "http";
+			const baseUrl = `${protocol}://${host}`;
+
+			console.log(`[spinSlot] User: ${userId}, BetAmount: ${betAmount}`);
+
+			// (ユーザー／プロジェクト情報は請求後に再取得します)
+
+			// スロット結果をシミュレート
+			const reel1 = Math.floor(Math.random() * 10) as 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+			const reel2 = Math.floor(Math.random() * 10) as 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+			const reel3 = Math.floor(Math.random() * 10) as 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+
+			// 勝敗を判定
+			let matchType: "none" | "two" | "three" | "jackpot" = "none";
+			if (reel1 === reel2 && reel2 === reel3 && reel1 === SLOT_CONFIG.JACKPOT_SYMBOL) {
+				matchType = "jackpot";
+			} else if (reel1 === reel2 && reel2 === reel3) {
+				matchType = "three";
+			} else if (reel1 === reel2 || reel2 === reel3 || reel1 === reel3) {
+				matchType = "two";
+			}
+
+			// 配当を計算
+			let winAmount = 0;
+			switch (matchType) {
+				case "jackpot":
+					winAmount = betAmount * SLOT_CONFIG.JACKPOT_MULTIPLIER;
+					break;
+				case "three":
+					winAmount = betAmount * SLOT_CONFIG.THREE_MATCH_MULTIPLIER;
+					break;
+				case "two":
+					winAmount = betAmount * SLOT_CONFIG.TWO_MATCH_MULTIPLIER;
+					break;
+				case "none":
+				default:
+					winAmount = 0;
+			}
+
+			// requestPoints を使って請求を作成
+			const billResult = await requestPoints({ baseUrl });
+			
+			if (!billResult.success || !billResult.data) {
+				return { success: false, error: billResult.error || "請求の作成に失敗しました" };
+			}
+
+			const bill = billResult.data;
+
+			// キャッシュ更新と最新情報の取得
+			revalidatePath("/");
+			revalidateTag("project-balance");
+
+			const updatedProjectInfo = await getProjectInfo();
+			const updatedUserInfo = await getUserInfo(userId);
+
+			return {
+				success: true,
+				data: {
+					reels: [reel1, reel2, reel3],
+					matchType,
+					betAmount,
+					winAmount: winAmount,
+					userBalanceAfter: updatedUserInfo.balance,
+					projectBalanceAfter: updatedProjectInfo.balance,
+					billId: bill?.bill_id,
+					paymentUrl: bill?.payment_url,
+				},
+			};
 		} catch (error) {
+			console.error("spinSlot error:", error);
 			if (error instanceof PteronApiError) {
-				if (error.statusCode === 400) {
-					return { success: false, error: "請求の作成に失敗しました（無効なユーザーまたは金額）" };
-				}
 				return { success: false, error: `API Error (${error.statusCode}): ${error.message}` };
 			}
-			throw error;
+			if (error instanceof Error) {
+				return { success: false, error: error.message };
+			}
+			return { success: false, error: "スロット処理に失敗しました" };
 		}
+	}
+export async function requestPoints({
+	baseUrl,
+}: {
+	baseUrl: string;
+}): Promise<ActionResult<CreateBillResponse>> {
+	// リクエストユーザーの traP ID を取得（getMe() または環境変数から）
+	const targetUser = (await getMe()) || process.env.PTERON_USER_ID;
 
-		// キャッシュ更新と最新情報の取得
+	if (!targetUser) {
+		return { success: false, error: "ユーザー情報が取得できません" };
+	}
+
+	try {
+		const bill = await createBill(
+			targetUser,
+			10,
+			`${baseUrl}/`, // 支払い完了時の戻り先
+			`${baseUrl}/`, // キャンセル時の戻り先
+			"ポイント送金ボタンから請求"
+		);
+
+		// ページを再検証して最新のデータを表示
 		revalidatePath("/");
-		revalidateTag("project-balance");
 
-		const updatedProjectInfo = await getProjectInfo();
-		const updatedUserInfo = await getUserInfo(userId);
-
-		return {
-			success: true,
-			data: {
-				reels: [reel1, reel2, reel3],
-				matchType,
-				betAmount,
-				winAmount: winAmount,
-				userBalanceAfter: updatedUserInfo.balance,
-				projectBalanceAfter: updatedProjectInfo.balance,
-				billId: bill?.bill_id,
-				paymentUrl: bill?.payment_url,
-			},
-		};
+		return { success: true, data: bill };
 	} catch (error) {
-		console.error("spinSlot error:", error);
 		if (error instanceof PteronApiError) {
-			return { success: false, error: `API Error (${error.statusCode}): ${error.message}` };
-		}
-		if (error instanceof Error) {
+			if (error.statusCode === 400) {
+				return { success: false, error: "ユーザーが見つからないか金額が不正です" };
+			}
 			return { success: false, error: error.message };
 		}
-		return { success: false, error: "スロット処理に失敗しました" };
+		return { success: false, error: "請求の作成に失敗しました" };
 	}
 }
 
