@@ -80,6 +80,8 @@ export async function getUserInfo(userId: string): Promise<Project> {
 	}
 
 	const url = `${PTERON_API_URL}/me`;
+	console.log(`[getUserInfo] Calling ${url} with userId: ${userId}`);
+	
 	const response = await fetch(url, {
 		method: "GET",
 		headers: {
@@ -87,12 +89,19 @@ export async function getUserInfo(userId: string): Promise<Project> {
 			"Authorization": `Bearer ${PTERON_ACCESS_TOKEN}`,
 			"X-Forwarded-User": userId,
 		},
+		cache: "no-store",
 	});
 
 	if (!response.ok) {
-		const error: PteronError = await response.json().catch(() => ({
-			message: "Unknown error",
-		}));
+		const errorText = await response.text();
+		console.error(`[getUserInfo] Error ${response.status}: ${errorText}`);
+		
+		let error: PteronError;
+		try {
+			error = JSON.parse(errorText);
+		} catch {
+			error = { message: errorText || "Unknown error" };
+		}
 		throw new PteronApiError(response.status, error.message);
 	}
 
@@ -108,6 +117,8 @@ export async function getProjectInfoById(projectId: string): Promise<Project> {
 	}
 
 	const url = `${PTERON_API_URL}/me`;
+	console.log(`[getProjectInfoById] Calling ${url} with projectId: ${projectId}`);
+	
 	const response = await fetch(url, {
 		method: "GET",
 		headers: {
@@ -115,12 +126,19 @@ export async function getProjectInfoById(projectId: string): Promise<Project> {
 			"Authorization": `Bearer ${PTERON_ACCESS_TOKEN}`,
 			"X-Forwarded-User": projectId,
 		},
+		cache: "no-store",
 	});
 
 	if (!response.ok) {
-		const error: PteronError = await response.json().catch(() => ({
-			message: "Unknown error",
-		}));
+		const errorText = await response.text();
+		console.error(`[getProjectInfoById] Error ${response.status}: ${errorText}`);
+		
+		let error: PteronError;
+		try {
+			error = JSON.parse(errorText);
+		} catch {
+			error = { message: errorText || "Unknown error" };
+		}
 		throw new PteronApiError(response.status, error.message);
 	}
 
