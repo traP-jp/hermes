@@ -152,7 +152,8 @@ export async function sendPoints(
 	toUser: string,
 	amount: number,
 	description?: string,
-	requestId?: string
+	requestId?: string,
+	fromUser?: string
 ): Promise<Transaction> {
 	const body: CreateTransactionRequest = {
 		to_user: toUser,
@@ -161,9 +162,12 @@ export async function sendPoints(
 		request_id: requestId,
 	};
 
+	const headers = fromUser ? { "X-Forwarded-User": fromUser } : undefined;
+
 	return pteronFetch<Transaction>("/transactions", {
 		method: "POST",
 		body: JSON.stringify(body),
+		headers,
 	});
 }
 

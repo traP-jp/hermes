@@ -182,17 +182,37 @@ export async function spinSlot(betAmount: number): Promise<ActionResult<SlotResu
 				winAmount = 0;
 		}
 
-		// ユーザーが負けた場合、プロジェクトの残高がマイナスにならないようにする
-		const userLoss = betAmount - winAmount;
-		const actualUserLoss = Math.min(Math.max(userLoss, 0), projectInfo.balance);
-		const actualReturnAmount = betAmount - actualUserLoss;
+		// 賭け金をまずユーザーからプロジェクトへ送金
+		const projectId = process.env.PTERON_PROJECT_ID || projectInfo.id;
+		try {
+			const chargeRequestId = crypto.randomUUID();
+			await sendPoints(projectId, betAmount, "スロット賭け金", chargeRequestId, userId);
+		} catch (error) {
+			if (error instanceof PteronApiError && error.statusCode === 400) {
+				return { success: false, error: "ユーザーの残高が不足しています" };
+			}
+			throw error;
+		}
 
-		// 余裕があればページを再検証
+		// 配当がある場合はプロジェクトからユーザーへ支払う（支払額は winAmount - betAmount）
+		const payoutAmount = Math.max(winAmount - betAmount, 0);
+		let payoutFailed = false;
+		if (payoutAmount > 0) {
+			try {
+				const payoutRequestId = crypto.randomUUID();
+				await sendPoints(userId, payoutAmount, "スロット配当", payoutRequestId);
+			} catch (error) {
+				payoutFailed = true;
+				console.error("payout error:", error);
+			}
+		}
+
+		// キャッシュ更新と最新情報の取得
 		revalidatePath("/");
 		revalidateTag("project-balance");
 
-		// 最新のプロジェクト残高を再取得
 		const updatedProjectInfo = await getProjectInfo();
+		const updatedUserInfo = await getUserInfo(userId);
 
 		return {
 			success: true,
@@ -201,7 +221,7 @@ export async function spinSlot(betAmount: number): Promise<ActionResult<SlotResu
 				matchType,
 				betAmount,
 				winAmount: winAmount,
-				userBalanceAfter: userInfo.balance - betAmount + actualReturnAmount,
+				userBalanceAfter: updatedUserInfo.balance,
 				projectBalanceAfter: updatedProjectInfo.balance,
 			},
 		};
