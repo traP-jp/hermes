@@ -76,7 +76,7 @@ export function SlotMachine({ userBalance: initialBalance, projectBalance }: { u
         startAnimation();
 
         startSpinning(async () => {
-            const result = await spinSlot(betAmount, userBalance);
+            const result = await spinSlot(betAmount);
 
             if (result.success && result.data) {
                 const slotResult = result.data;
@@ -101,23 +101,23 @@ export function SlotMachine({ userBalance: initialBalance, projectBalance }: { u
                     if (slotResult.matchType === "jackpot") {
                         setMessage({ 
                             type: "success", 
-                            text: `🎉 ジャックポット！${slotResult.winAmount}コパを獲得しました！` 
+                            text: `🎉 ジャックポット！${slotResult.winAmount}copiaを獲得しました！` 
                         });
                     } else if (slotResult.matchType === "three") {
                         setMessage({ 
                             type: "success", 
-                            text: `🎊 3つ揃った！${slotResult.winAmount}コパを獲得しました！` 
+                            text: `🎊 3つ揃った！${slotResult.winAmount}copiaを獲得しました！` 
                         });
                     } else if (slotResult.matchType === "two") {
                         setMessage({ 
                             type: "success", 
-                            text: `✨ 2つ揃った！${slotResult.winAmount}コパを獲得しました！` 
+                            text: `✨ 2つ揃った！${slotResult.winAmount}copiaを獲得しました！` 
                         });
                     } else {
                         const lostAmount = betAmount - slotResult.winAmount;
                         setMessage({ 
                             type: "info", 
-                            text: `ハズレ... ${lostAmount}コパ失いました` 
+                            text: `ハズレ... ${lostAmount}copia失いました` 
                         });
                     }
 
@@ -152,10 +152,10 @@ export function SlotMachine({ userBalance: initialBalance, projectBalance }: { u
             {/* 残高表示 */}
             <div className="bg-black bg-opacity-50 rounded-lg p-3 mb-4 border-4 border-yellow-400">
                 <p className="text-yellow-300 text-lg font-bold text-center">
-                    💰 あなたの残高: <span className="text-xl">{userBalance}</span> コパ
+                    💰 あなたの残高: <span className="text-xl">{userBalance}</span> copia
                 </p>
                 <p className="text-yellow-300 text-sm font-bold text-center mt-2">
-                    🏦 プロジェクト残高: <span className="text-lg">{projectBalance}</span> コパ
+                    🏦 プロジェクト残高: <span className="text-lg">{projectBalance}</span> copia
                 </p>
             </div>
 
@@ -230,11 +230,11 @@ export function SlotMachine({ userBalance: initialBalance, projectBalance }: { u
             {result && (
                 <div className="mt-6 bg-black bg-opacity-50 rounded-lg p-4 border-2 border-yellow-300">
                     <div className="text-white space-y-2 text-center">
-                        <p>ベット額: <span className="text-yellow-300 font-bold">{result.betAmount}</span> コパ</p>
-                        <p>配当: <span className="text-green-300 font-bold">{result.winAmount}</span> コパ</p>
+                        <p>ベット額: <span className="text-yellow-300 font-bold">{result.betAmount}</span> copia</p>
+                        <p>配当: <span className="text-green-300 font-bold">{result.winAmount}</span> copia</p>
                         <p>差額: <span className={result.winAmount >= result.betAmount ? "text-green-300" : "text-red-300"}>
                             {result.winAmount >= result.betAmount ? "+" : ""}{result.winAmount - result.betAmount}
-                        </span> コパ</p>
+                        </span> copia</p>
                     </div>
                 </div>
             )}
