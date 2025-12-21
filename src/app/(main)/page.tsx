@@ -1,12 +1,9 @@
-import { fetchProjectBalance, fetchUserBalance } from "@/actions/pteron";
+import { fetchProjectInfo } from "@/actions/pteron";
 import { SlotMachine } from "@/components/SlotMachine";
 import { Card, CardBody } from "@heroui/card";
 
 export default async function Home() {
-	const [projectResult, userResult] = await Promise.all([
-		fetchProjectBalance(),
-		fetchUserBalance(),
-	]);
+	const projectResult = await fetchProjectInfo();
 
 	if (!projectResult.success || !projectResult.data) {
 		return (
@@ -22,13 +19,13 @@ export default async function Home() {
 		);
 	}
 
-	const userBalance = userResult.success && userResult.data ? userResult.data.balance : null;
+	const balance = projectResult.data.balance;
 
 	return (
 		<div className="min-h-screen bg-linear-to-b from-slate-900 to-slate-800 py-8 px-4">
 			<div className="flex flex-col items-center gap-8">
 				{/* スロットマシン */}
-				{userBalance !== null && <SlotMachine userBalance={userBalance} projectBalance={projectResult.data.balance} />}
+				{balance !== null && <SlotMachine userBalance={balance} projectBalance={balance} />}
 			</div>
 		</div>
 	);
