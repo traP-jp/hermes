@@ -28,7 +28,7 @@ export default async function Home() {
 		<div className="min-h-screen bg-linear-to-b from-slate-900 to-slate-800 py-8 px-4">
 			<div className="flex flex-col items-center gap-8">
 				{/* スロットマシン */}
-				{userBalance !== null && <SlotMachine userBalance={userBalance} />}
+				{userBalance !== null && <SlotMachine userBalance={userBalance} projectBalance={projectResult.data.balance} />}
 			</div>
 		</div>
 	);
