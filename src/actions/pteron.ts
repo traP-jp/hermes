@@ -4,6 +4,7 @@ import { getUserInfo, sendPoints, createBill, PteronApiError, getProjectInfo, ge
 import { Project, Transaction, CreateBillResponse, SlotResult } from "@/types/pteron";
 import { revalidatePath, revalidateTag } from "next/cache";
 import { headers } from "next/headers";
+import getMe from "./getMe";
 
 // スロット設定
 const SLOT_CONFIG = {
@@ -45,9 +46,8 @@ export async function fetchProjectInfo(): Promise<ActionResult<Project>> {
  */
 export async function givePoints(): Promise<ActionResult<Transaction>> {
 	try {
-		// リクエストユーザーの traP ID を取得（ヘッダーまたは環境変数から）
-		const headersList = await headers();
-		const toUser = headersList.get("X-Forwarded-User") || process.env.PTERON_USER_ID;
+		const toUser = (await getMe()) || process.env.PTERON_USER_ID;
+
 
 		if (!toUser) {
 			return { success: false, error: "ユーザー情報が取得できません" };
@@ -85,7 +85,7 @@ export async function requestPoints(): Promise<ActionResult<CreateBillResponse>>
 	const baseUrl = `${protocol}://${host}`;
 
 	// リクエストユーザーの traP ID を取得（ヘッダーまたは環境変数から）
-	const targetUser = headersList.get("X-Forwarded-User") || process.env.PTERON_USER_ID;
+	const targetUser = (await getMe()) || process.env.PTERON_USER_ID;
 
 	if (!targetUser) {
 		return { success: false, error: "ユーザー情報が取得できません" };
