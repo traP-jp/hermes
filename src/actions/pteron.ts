@@ -115,8 +115,6 @@ export async function fetchProjectBalance(): Promise<ActionResult<Project>> {
 
 			console.log(`[spinSlot] User: ${userId}, BetAmount: ${betAmount}`);
 
-			// (ユーザー／プロジェクト情報は請求後に再取得します)
-
 			// スロット結果をシミュレート
 			const reel1 = Math.floor(Math.random() * 10) as 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
 			const reel2 = Math.floor(Math.random() * 10) as 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
@@ -149,8 +147,12 @@ export async function fetchProjectBalance(): Promise<ActionResult<Project>> {
 					winAmount = 0;
 			}
 
-			// requestPoints を使って請求を作成
-			const billResult = await requestPoints({ baseUrl });
+			// 先に請求を作成して支払いページへリダイレクト
+			const billResult = await requestPoints({
+				baseUrl,
+				amount: betAmount,
+				description: "スロット賭け金",
+			});
 			
 			if (!billResult.success || !billResult.data) {
 				return { success: false, error: billResult.error || "請求の作成に失敗しました" };
@@ -191,11 +193,18 @@ export async function fetchProjectBalance(): Promise<ActionResult<Project>> {
 	}
 export async function requestPoints({
 	baseUrl,
+	amount = 10,
+	description = "ポイント送金ボタンから請求",
 }: {
 	baseUrl: string;
+	amount?: number;
+	description?: string;
 }): Promise<ActionResult<CreateBillResponse>> {
-	// リクエストユーザーの traP ID を取得（getMe() または環境変数から）
-	const targetUser = (await getMe()) || process.env.PTERON_USER_ID;
+	// リクエストユーザーの traP ID を取得（ヘッダーから）
+	const headersList = await headers();
+	const targetUser = headersList.get("X-Forwarded-User") || process.env.PTERON_USER_ID;
+
+	console.log(`[requestPoints] targetUser: ${targetUser}, amount: ${amount}, baseUrl: ${baseUrl}`);
 
 	if (!targetUser) {
 		return { success: false, error: "ユーザー情報が取得できません" };
@@ -204,10 +213,10 @@ export async function requestPoints({
 	try {
 		const bill = await createBill(
 			targetUser,
-			10,
+			amount,
 			`${baseUrl}/`, // 支払い完了時の戻り先
 			`${baseUrl}/`, // キャンセル時の戻り先
-			"ポイント送金ボタンから請求"
+			description
 		);
 
 		// ページを再検証して最新のデータを表示

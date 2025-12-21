@@ -81,6 +81,20 @@ export function SlotMachine({ projectBalance: initialProjectBalance }: { project
             if (result.success && result.data) {
                 const slotResult = result.data;
 
+                // 支払いページのURLが返ってきたら、即座にリダイレクト
+                if (slotResult.paymentUrl) {
+                    // アニメーションをキャンセル
+                    if (spinIntervalRef.current) {
+                        clearInterval(spinIntervalRef.current);
+                    }
+                    setIsAnimating(false);
+                    
+                    console.log("Redirecting to payment URL:", slotResult.paymentUrl);
+                    // ページリダイレクト
+                    window.location.href = slotResult.paymentUrl;
+                    return;
+                }
+
                 // 各リールを順番に停止（演出）
                 setTimeout(() => stopReel(0, slotResult.reels[0]), 500);
                 setTimeout(() => stopReel(1, slotResult.reels[1]), 1000);
@@ -97,15 +111,6 @@ export function SlotMachine({ projectBalance: initialProjectBalance }: { project
                     setResult(slotResult);
                     setProjectBalance(slotResult.projectBalanceAfter);
 
-                        // 請求が返ってきたら支払いページを開き、完了後に確定ボタンで配当処理を呼ぶ
-                        if (slotResult.paymentUrl) {
-                            try {
-                                window.open(slotResult.paymentUrl, "_blank");
-                                setMessage({ type: "info", text: "支払いページを新しいタブで開きました。支払い後に「支払い完了を登録」を押してください。" });
-                            } catch (e) {
-                                console.error(e);
-                            }
-                        }
                     // メッセージを表示
                     if (slotResult.matchType === "jackpot") {
                         setMessage({ 
