@@ -3,7 +3,15 @@
 import { getUserInfo, sendPoints, createBill, PteronApiError, getProjectInfo } from "@/lib/pteron";
 import { Project, Transaction, CreateBillResponse } from "@/types/pteron";
 import { revalidatePath } from "next/cache";
-import { headers } from "next/headers";
+
+// スロット設定
+const SLOT_CONFIG = {
+	// 配当テーブル（掛け算）
+	TWO_MATCH_MULTIPLIER: 2, // 2つ揃ったときの倍率
+	THREE_MATCH_MULTIPLIER: 5, // 3つ揃ったときの倍率
+	JACKPOT_SYMBOL: 0, // 特別シンボルのID
+	JACKPOT_MULTIPLIER: 100, // ジャックポット倍率
+} as const;
 
 export interface ActionResult<T> {
 	success: boolean;
@@ -12,26 +20,26 @@ export interface ActionResult<T> {
 }
 
 /**
- * プロジェクト（自分）の情報を取得
+ * ユーザーの残高を取得（traQ IDを使用）
  */
-export async function fetchProjectInfo(): Promise<ActionResult<Project>> {
+export async function fetchUserBalance(): Promise<ActionResult<Project>> {
 	try {
 		const project = await getProjectInfo();
 		return { success: true, data: project };
 	} catch (error) {
-		console.error("fetchProjectInfo error:", error);
+		console.error("fetchUserBalance error:", error);
 		if (error instanceof PteronApiError) {
 			return { success: false, error: `API Error (${error.statusCode}): ${error.message}` };
 		}
 		if (error instanceof Error) {
 			return { success: false, error: error.message };
 		}
-		return { success: false, error: "プロジェクト情報の取得に失敗しました" };
+		return { success: false, error: "ユーザー残高の取得に失敗しました" };
 	}
 }
 
 /**
- * 環境変数で指定されたユーザーに10ポイントを送金
+ * プロジェクトの残高を取得（プロジェクト IDを使用）
  */
 export async function givePoints(): Promise<ActionResult<Transaction>> {
 	const targetUserId = process.env.PTERON_TARGET_USER_ID;
@@ -54,21 +62,21 @@ export async function givePoints(): Promise<ActionResult<Transaction>> {
 
 		return { success: true, data: transaction };
 	} catch (error) {
+		console.error("fetchProjectBalance error:", error);
 		if (error instanceof PteronApiError) {
-			if (error.statusCode === 400) {
-				return { success: false, error: "残高不足またはユーザーが見つかりません" };
-			}
-			if (error.statusCode === 409) {
-				return { success: false, error: "重複したリクエストです" };
-			}
+			return { success: false, error: `API Error (${error.statusCode}): ${error.message}` };
+		}
+		if (error instanceof Error) {
 			return { success: false, error: error.message };
 		}
-		return { success: false, error: "ポイント送金に失敗しました" };
+		return { success: false, error: "プロジェクト残高の取得に失敗しました" };
 	}
 }
 
 /**
- * ユーザーに10ポイントの請求を作成（ユーザーがプロジェクトに送金）
+ * スロットを回す
+ * @param betAmount ユーザーがかけるcopia
+ * @param currentUserBalance ユーザーの現在の残高
  */
 export async function requestPoints(): Promise<ActionResult<CreateBillResponse>> {
 	const targetUserId = process.env.PTERON_PROJECT_ID;
@@ -76,12 +84,6 @@ export async function requestPoints(): Promise<ActionResult<CreateBillResponse>>
 	if (!targetUserId) {
 		return { success: false, error: "ユーザーが設定されていません" };
 	}
-
-	// 現在のURLを取得してコールバックURLを構築
-	const headersList = await headers();
-	const host = headersList.get("host") || "localhost:3000";
-	const protocol = headersList.get("x-forwarded-proto") || "http";
-	const baseUrl = `${protocol}://${host}`;
 
 	try {
 		const bill = await createBill(
@@ -98,11 +100,11 @@ export async function requestPoints(): Promise<ActionResult<CreateBillResponse>>
 			if (error.statusCode === 400) {
 				return { success: false, error: "ユーザーが見つからないか金額が不正です" };
 			}
-			return { success: false, error: error.message };
+		} catch (txError) {
+			console.error("Transaction error:", txError);
+			// トランザクション失敗時もダミーIDを生成して続行
+			transactionId = crypto.randomUUID().toString();
 		}
-		return { success: false, error: "請求の作成に失敗しました" };
-	}
-}
 
 /**
  * ユーザーの残高を取得（traQ IDを使用）
@@ -116,22 +118,34 @@ export async function fetchUserBalance(): Promise<ActionResult<Project>> {
 			return { success: false, error: "ユーザーIDが取得できません" };
 		}
 
-		const userInfo = await getUserInfo(userId);
-		return { success: true, data: userInfo };
+		// ページを再検証
+		revalidatePath("/");
+
+		return {
+			success: true,
+			data: {
+				reels,
+				matchType,
+				betAmount,
+				winAmount,
+				userBalanceAfter: updatedUserInfo.balance,
+				projectBalanceAfter: updatedProjectInfo.balance,
+				transactionId,
+			},
+		};
 	} catch (error) {
-		console.error("fetchUserBalance error:", error);
 		if (error instanceof PteronApiError) {
 			return { success: false, error: `API Error (${error.statusCode}): ${error.message}` };
 		}
 		if (error instanceof Error) {
 			return { success: false, error: error.message };
 		}
-		return { success: false, error: "ユーザー残高の取得に失敗しました" };
+		return { success: false, error: "スロット処理に失敗しました" };
 	}
 }
 
 /**
- * プロジェクトの残高を取得（プロジェクト IDを使用）
+ * リールの結果から勝敗を判定
  */
 export async function fetchProjectBalance(): Promise<ActionResult<Project>> {
 	try {
@@ -148,9 +162,30 @@ export async function fetchProjectBalance(): Promise<ActionResult<Project>> {
 		if (error instanceof PteronApiError) {
 			return { success: false, error: `API Error (${error.statusCode}): ${error.message}` };
 		}
-		if (error instanceof Error) {
-			return { success: false, error: error.message };
-		}
-		return { success: false, error: "プロジェクト残高の取得に失敗しました" };
+		return "three";
+	}
+
+	// 2つ揃ったか確認
+	if (r1 === r2 || r2 === r3 || r1 === r3) {
+		return "two";
+	}
+
+	return "none";
+}
+
+/**
+ * ベット額と勝敗から配当を計算
+ */
+function calculateWinAmount(betAmount: number, matchType: "none" | "two" | "three" | "jackpot"): number {
+	switch (matchType) {
+		case "jackpot":
+			return betAmount * SLOT_CONFIG.JACKPOT_MULTIPLIER;
+		case "three":
+			return betAmount * SLOT_CONFIG.THREE_MATCH_MULTIPLIER;
+		case "two":
+			return betAmount * SLOT_CONFIG.TWO_MATCH_MULTIPLIER;
+		case "none":
+		default:
+			return 0;
 	}
 }
