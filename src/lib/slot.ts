@@ -11,7 +11,10 @@ const SLOT_CONFIG = {
 /**
  * ベット額と勝敗から配当を計算
  */
-export function calculateWinAmount(betAmount: number, matchType: "none" | "two" | "three" | "jackpot"): number {
+export function calculateWinAmount(
+	betAmount: number,
+	matchType: "none" | "two" | "three" | "jackpot"
+): number {
 	switch (matchType) {
 		case "jackpot":
 			return betAmount * SLOT_CONFIG.JACKPOT_MULTIPLIER;

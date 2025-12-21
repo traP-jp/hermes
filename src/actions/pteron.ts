@@ -110,9 +110,19 @@ export async function fetchProjectBalance(): Promise<ActionResult<Project>> {
 }
 
 /**
- * スロットを回す
+ * ベットリクエストの戻り値
  */
-export async function spinSlot(betAmount: number): Promise<ActionResult<SlotResult>> {
+export interface BetRequest {
+	billId: string;
+	paymentUrl: string;
+	betAmount: number;
+}
+
+/**
+ * ベット請求を作成（決済ページへリダイレクトするための請求のみ作成）
+ * スロット結果は決済完了後に決定される
+ */
+export async function requestBet(betAmount: number): Promise<ActionResult<BetRequest>> {
 	try {
 		const userId = await getMe();
 		const headersList = await headers();
@@ -120,41 +130,9 @@ export async function spinSlot(betAmount: number): Promise<ActionResult<SlotResu
 		const protocol = headersList.get("x-forwarded-proto") || "http";
 		const baseUrl = `${protocol}://${host}`;
 
-		console.log(`[spinSlot] User: ${userId}, BetAmount: ${betAmount}`);
+		console.log(`[requestBet] User: ${userId}, BetAmount: ${betAmount}`);
 
-		// スロット結果をシミュレート
-		const reel1 = Math.floor(Math.random() * 10) as 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
-		const reel2 = Math.floor(Math.random() * 10) as 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
-		const reel3 = Math.floor(Math.random() * 10) as 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
-
-		// 勝敗を判定
-		let matchType: "none" | "two" | "three" | "jackpot" = "none";
-		if (reel1 === reel2 && reel2 === reel3 && reel1 === SLOT_CONFIG.JACKPOT_SYMBOL) {
-			matchType = "jackpot";
-		} else if (reel1 === reel2 && reel2 === reel3) {
-			matchType = "three";
-		} else if (reel1 === reel2 || reel2 === reel3 || reel1 === reel3) {
-			matchType = "two";
-		}
-
-		// 配当を計算
-		let winAmount = 0;
-		switch (matchType) {
-			case "jackpot":
-				winAmount = betAmount * SLOT_CONFIG.JACKPOT_MULTIPLIER;
-				break;
-			case "three":
-				winAmount = betAmount * SLOT_CONFIG.THREE_MATCH_MULTIPLIER;
-				break;
-			case "two":
-				winAmount = betAmount * SLOT_CONFIG.TWO_MATCH_MULTIPLIER;
-				break;
-			case "none":
-			default:
-				winAmount = 0;
-		}
-
-		// 先に請求を作成して支払いページへリダイレクト
+		// 請求を作成して支払いページへリダイレクト（結果はまだ決定しない）
 		const billResult = await requestPoints({
 			baseUrl,
 			amount: betAmount,
@@ -167,35 +145,23 @@ export async function spinSlot(betAmount: number): Promise<ActionResult<SlotResu
 
 		const bill = billResult.data;
 
-		// キャッシュ更新と最新情報の取得
-		revalidatePath("/");
-		revalidateTag("project-balance");
-
-		const updatedProjectInfo = await getProjectInfo();
-		const updatedUserInfo = await getUserInfo();
-
 		return {
 			success: true,
 			data: {
-				reels: [reel1, reel2, reel3],
-				matchType,
+				billId: bill.billId,
+				paymentUrl: bill.paymentUrl,
 				betAmount,
-				winAmount: winAmount,
-				userBalanceAfter: updatedUserInfo.balance,
-				projectBalanceAfter: updatedProjectInfo.balance,
-				billId: bill?.billId,
-				paymentUrl: bill?.paymentUrl,
 			},
 		};
 	} catch (error) {
-		console.error("spinSlot error:", error);
+		console.error("requestBet error:", error);
 		if (error instanceof PteronApiError) {
 			return { success: false, error: `API Error (${error.statusCode}): ${error.message}` };
 		}
 		if (error instanceof Error) {
 			return { success: false, error: error.message };
 		}
-		return { success: false, error: "スロット処理に失敗しました" };
+		return { success: false, error: "ベット請求の作成に失敗しました" };
 	}
 }
 export async function requestPoints({
@@ -243,12 +209,12 @@ export async function requestPoints({
 }
 
 /**
- * 支払い完了を確認して配当を処理する
+ * 支払い完了を確認してスロットを回し、配当を処理する
+ * 決済完了後にのみルーレット結果が決定される
  */
 export async function finalizeSpin(
 	billId: string,
-	betAmount: number,
-	winAmount: number
+	betAmount: number
 ): Promise<ActionResult<SlotResult>> {
 	try {
 		const userId = await getMe();
@@ -260,13 +226,48 @@ export async function finalizeSpin(
 			return { success: false, error: "請求が完了していません" };
 		}
 
-		// 支払いが完了していれば、配当を支払う（プロジェクト -> ユーザー）
-		const payoutAmount = Math.max(winAmount - betAmount, 0);
+		// 決済完了後にスロット結果を決定（これが正しいフロー）
+		const reel1 = Math.floor(Math.random() * 10) as 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+		const reel2 = Math.floor(Math.random() * 10) as 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+		const reel3 = Math.floor(Math.random() * 10) as 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+
+		// 勝敗を判定
+		let matchType: "none" | "two" | "three" | "jackpot" = "none";
+		if (reel1 === reel2 && reel2 === reel3 && reel1 === SLOT_CONFIG.JACKPOT_SYMBOL) {
+			matchType = "jackpot";
+		} else if (reel1 === reel2 && reel2 === reel3) {
+			matchType = "three";
+		} else if (reel1 === reel2 || reel2 === reel3 || reel1 === reel3) {
+			matchType = "two";
+		}
+
+		// 配当を計算
+		let winAmount = 0;
+		switch (matchType) {
+			case "jackpot":
+				winAmount = betAmount * SLOT_CONFIG.JACKPOT_MULTIPLIER;
+				break;
+			case "three":
+				winAmount = betAmount * SLOT_CONFIG.THREE_MATCH_MULTIPLIER;
+				break;
+			case "two":
+				winAmount = betAmount * SLOT_CONFIG.TWO_MATCH_MULTIPLIER;
+				break;
+			case "none":
+			default:
+				winAmount = 0;
+		}
+
+		console.log(
+			`[finalizeSpin] Reels: [${reel1}, ${reel2}, ${reel3}], Match: ${matchType}, Win: ${winAmount}`
+		);
+
+		// 勝った場合のみ配当を支払う（プロジェクト -> ユーザー）
 		let tx: Transaction | undefined = undefined;
-		if (payoutAmount > 0) {
+		if (winAmount > 0) {
 			try {
 				const payoutRequestId = crypto.randomUUID();
-				tx = await sendPoints(userId, payoutAmount, "スロット配当", payoutRequestId);
+				tx = await sendPoints(userId, winAmount, "スロット配当", payoutRequestId);
 			} catch (error) {
 				console.error("finalize payout error:", error);
 			}
@@ -282,8 +283,8 @@ export async function finalizeSpin(
 		return {
 			success: true,
 			data: {
-				reels: [0, 0, 0],
-				matchType: winAmount > 0 ? "three" : "none",
+				reels: [reel1, reel2, reel3],
+				matchType,
 				betAmount,
 				winAmount,
 				userBalanceAfter: updatedUserInfo.balance,
