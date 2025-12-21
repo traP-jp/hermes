@@ -16,10 +16,10 @@ interface ReelAnimation {
     reel3: number;
 }
 
-export function SlotMachine({ userBalance: initialBalance, projectBalance }: { userBalance: number; projectBalance: number }) {
+export function SlotMachine({ projectBalance: initialProjectBalance }: { projectBalance: number }) {
     const router = useRouter();
     const [betAmount, setBetAmount] = useState<number>(10);
-    const [userBalance, setUserBalance] = useState(initialBalance);
+    const [projectBalance, setProjectBalance] = useState(initialProjectBalance);
     const [message, setMessage] = useState<{ type: "success" | "error" | "info"; text: string } | null>(null);
     const [isSpinning, startSpinning] = useTransition();
     
@@ -95,7 +95,7 @@ export function SlotMachine({ userBalance: initialBalance, projectBalance }: { u
                     setIsAnimating(false);
 
                     setResult(slotResult);
-                    setUserBalance(slotResult.userBalanceAfter);
+                    setProjectBalance(slotResult.projectBalanceAfter);
 
                     // メッセージを表示
                     if (slotResult.matchType === "jackpot") {
@@ -152,10 +152,7 @@ export function SlotMachine({ userBalance: initialBalance, projectBalance }: { u
             {/* 残高表示 */}
             <div className="bg-black bg-opacity-50 rounded-lg p-3 mb-4 border-4 border-yellow-400">
                 <p className="text-yellow-300 text-lg font-bold text-center">
-                    💰 あなたの残高: <span className="text-xl">{userBalance}</span> copia
-                </p>
-                <p className="text-yellow-300 text-sm font-bold text-center mt-2">
-                    🏦 プロジェクト残高: <span className="text-lg">{projectBalance}</span> copia
+                    🏦 プロジェクト残高: <span className="text-xl">{projectBalance}</span> copia
                 </p>
             </div>
 

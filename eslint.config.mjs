@@ -12,7 +12,7 @@ const compat = new FlatCompat({
 
 const eslintConfig = [
 	...compat.config({
-		ignorePatterns: ["generated/"],
+		ignorePatterns: ["generated/", "next-env.d.ts"],
 		rules: {
 			"@typescript-eslint/no-unused-expressions": ["error", { allowTernary: true }],
 		},

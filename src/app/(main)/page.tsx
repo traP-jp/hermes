@@ -2,6 +2,9 @@ import { fetchProjectInfo } from "@/actions/pteron";
 import { SlotMachine } from "@/components/SlotMachine";
 import { Card, CardBody } from "@heroui/card";
 
+// このページはキャッシュせずに毎回新しいデータを取得
+export const revalidate = 0;
+
 export default async function Home() {
 	const projectResult = await fetchProjectInfo();
 
@@ -25,7 +28,7 @@ export default async function Home() {
 		<div className="min-h-screen bg-linear-to-b from-slate-900 to-slate-800 py-8 px-4">
 			<div className="flex flex-col items-center gap-8">
 				{/* スロットマシン */}
-				{balance !== null && <SlotMachine userBalance={balance} projectBalance={balance} />}
+				{balance !== null && <SlotMachine projectBalance={balance} />}
 			</div>
 		</div>
 	);

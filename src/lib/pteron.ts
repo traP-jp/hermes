@@ -31,6 +31,8 @@ async function pteronFetch<T>(
 	}
 
 	const url = `${PTERON_API_URL}${endpoint}`;
+	console.log(`[pteronFetch] Calling ${url}`);
+	
 	const response = await fetch(url, {
 		...options,
 		headers: {
@@ -38,12 +40,19 @@ async function pteronFetch<T>(
 			Authorization: `Bearer ${PTERON_ACCESS_TOKEN}`,
 			...options.headers,
 		},
+		cache: "no-store",
 	});
 
 	if (!response.ok) {
-		const error: PteronError = await response.json().catch(() => ({
-			message: "Unknown error",
-		}));
+		const errorText = await response.text();
+		console.error(`[pteronFetch] Error ${response.status}: ${errorText}`);
+		
+		let error: PteronError;
+		try {
+			error = JSON.parse(errorText);
+		} catch {
+			error = { message: errorText || "Unknown error" };
+		}
 		throw new PteronApiError(response.status, error.message);
 	}
 

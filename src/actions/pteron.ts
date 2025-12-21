@@ -2,7 +2,7 @@
 
 import { getUserInfo, sendPoints, createBill, PteronApiError, getProjectInfo, getProjectInfoById } from "@/lib/pteron";
 import { Project, Transaction, CreateBillResponse, SlotResult } from "@/types/pteron";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { headers } from "next/headers";
 
 // スロット設定
@@ -146,13 +146,9 @@ export async function spinSlot(betAmount: number): Promise<ActionResult<SlotResu
 		const headersList = await headers();
 		const userId = headersList.get("X-Forwarded-User") || "unknown";
 
-		// ユーザー情報を取得
+		// ユーザー情報とプロジェクト情報を取得
 		const userInfo = await getUserInfo(userId);
-
-		// ベット額が残高を超えていないか確認
-		if (userInfo.balance < betAmount) {
-			return { success: false, error: "残高が不足しています" };
-		}
+		const projectInfo = await getProjectInfo();
 
 		// スロット結果をシミュレート
 		const reel1 = Math.floor(Math.random() * 10) as 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
@@ -186,8 +182,17 @@ export async function spinSlot(betAmount: number): Promise<ActionResult<SlotResu
 				winAmount = 0;
 		}
 
+		// ユーザーが負けた場合、プロジェクトの残高がマイナスにならないようにする
+		const userLoss = betAmount - winAmount;
+		const actualUserLoss = Math.min(Math.max(userLoss, 0), projectInfo.balance);
+		const actualReturnAmount = betAmount - actualUserLoss;
+
 		// 余裕があればページを再検証
 		revalidatePath("/");
+		revalidateTag("project-balance");
+
+		// 最新のプロジェクト残高を再取得
+		const updatedProjectInfo = await getProjectInfo();
 
 		return {
 			success: true,
@@ -195,9 +200,9 @@ export async function spinSlot(betAmount: number): Promise<ActionResult<SlotResu
 				reels: [reel1, reel2, reel3],
 				matchType,
 				betAmount,
-				winAmount,
-				userBalanceAfter: userInfo.balance - betAmount + winAmount,
-				projectBalanceAfter: 0, // 後で実装
+				winAmount: winAmount,
+				userBalanceAfter: userInfo.balance - betAmount + actualReturnAmount,
+				projectBalanceAfter: updatedProjectInfo.balance,
 			},
 		};
 	} catch (error) {
