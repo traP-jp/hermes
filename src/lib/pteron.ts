@@ -182,6 +182,10 @@ export async function createBill(
 	cancelUrl: string,
 	description?: string
 ): Promise<CreateBillResponse> {
+	if (!PTERON_ACCESS_TOKEN) {
+		throw new Error("PTERON_ACCESS_TOKEN is not configured");
+	}
+
 	const body: CreateBillRequest = {
 		target_user: targetUser,
 		amount,
@@ -190,10 +194,40 @@ export async function createBill(
 		description,
 	};
 
-	return pteronFetch<CreateBillResponse>("/bills", {
-		method: "POST",
-		body: JSON.stringify(body),
+	const url = `${PTERON_API_URL}/bills`;
+	console.log(`[createBill] POST ${url}`, {
+		targetUser,
+		amount,
+		successUrl,
+		cancelUrl,
+		description,
 	});
+
+	const response = await fetch(url, {
+		method: "POST",
+		headers: {
+			"Content-Type": "application/json",
+			"Authorization": `Bearer ${PTERON_ACCESS_TOKEN}`,
+		},
+		body: JSON.stringify(body),
+		cache: "no-store",
+	});
+
+	if (!response.ok) {
+		const errorText = await response.text();
+		console.error(`[createBill] Error ${response.status}: ${errorText}`);
+		let error: PteronError;
+		try {
+			error = JSON.parse(errorText);
+		} catch {
+			error = { message: errorText || "Unknown error" };
+		}
+		throw new PteronApiError(response.status, error.message);
+	}
+
+	const responseData = await response.json();
+	console.log(`[createBill] Success:`, responseData);
+	return responseData;
 }
 
 /**

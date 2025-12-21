@@ -46,8 +46,10 @@ export async function fetchProjectInfo(): Promise<ActionResult<Project>> {
  */
 export async function givePoints(): Promise<ActionResult<Transaction>> {
 	try {
-		const toUser = (await getMe()) || process.env.PTERON_USER_ID;
+		const headersList = await headers();
+		const toUser = headersList.get("X-Forwarded-User") || process.env.PTERON_USER_ID;
 
+		console.log(`[givePoints] toUser: ${toUser}`);
 
 		if (!toUser) {
 			return { success: false, error: "ユーザー情報が取得できません" };
@@ -84,8 +86,10 @@ export async function requestPoints(): Promise<ActionResult<CreateBillResponse>>
 	const protocol = headersList.get("x-forwarded-proto") || "http";
 	const baseUrl = `${protocol}://${host}`;
 
-	// リクエストユーザーの traP ID を取得（ヘッダーまたは環境変数から）
-	const targetUser = (await getMe()) || process.env.PTERON_USER_ID;
+	// リクエストユーザーの traP ID を取得（X-Forwarded-Userヘッダーから）
+	const targetUser = headersList.get("X-Forwarded-User") || process.env.PTERON_USER_ID;
+
+	console.log(`[requestPoints] targetUser: ${targetUser}, baseUrl: ${baseUrl}`);
 
 	if (!targetUser) {
 		return { success: false, error: "ユーザー情報が取得できません" };
@@ -145,6 +149,8 @@ export async function spinSlot(betAmount: number): Promise<ActionResult<SlotResu
 	try {
 		const headersList = await headers();
 		const userId = headersList.get("X-Forwarded-User") || "unknown";
+
+		console.log(`[spinSlot] User: ${userId}, BetAmount: ${betAmount}`);
 
 		// (ユーザー／プロジェクト情報は請求後に再取得します)
 
