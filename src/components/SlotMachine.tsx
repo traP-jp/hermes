@@ -118,14 +118,26 @@ export function SlotMachine({ projectBalance: initialProjectBalance }: { project
 
 	// 決済完了後の処理
 	useEffect(() => {
-		const billId = searchParams.get("id");
+		// Pteronからのリダイレクト: ?billId=XXX&status=success/failed/declined
+		const billId = searchParams.get("billId");
+		const status = searchParams.get("status");
 
 		if (billId && billId !== processedBillIdRef.current) {
-			console.log("Payment completed, processing bill:", billId);
+			console.log("Payment redirect received:", { billId, status });
 			processedBillIdRef.current = billId;
 
 			const newUrl = window.location.pathname;
 			window.history.replaceState({}, "", newUrl);
+
+			// status=success の場合のみスロットを回す
+			if (status !== "success") {
+				setError(
+					status === "declined"
+						? "決済がキャンセルされました"
+						: "決済に失敗しました"
+				);
+				return;
+			}
 
 			const savedBetData = localStorage.getItem(`bet_data_${billId}`);
 			if (savedBetData) {
@@ -171,6 +183,8 @@ export function SlotMachine({ projectBalance: initialProjectBalance }: { project
 				};
 
 				processResult();
+			} else {
+				setError("ベット情報が見つかりませんでした。もう一度お試しください。");
 			}
 		}
 	}, [searchParams, router]);

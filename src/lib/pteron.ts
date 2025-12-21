@@ -1,6 +1,5 @@
 // Pteron API クライアント
-
-import { PteronError } from "@/types";
+import { Api } from "./pteron-client";
 import {
 	Project,
 	Transaction,
@@ -8,12 +7,32 @@ import {
 	CreateBillRequest,
 	CreateBillResponse,
 	Bill,
-} from "@/types/pteron";
+} from "./pteron-client"; // 型定義もここからインポート
 
-const PTERON_API_URL = process.env.PTERON_API_URL || "https://pteron.trap.show/api/v1";
 const PTERON_ACCESS_TOKEN = process.env.PTERON_ACCESS_TOKEN;
 
-class PteronApiError extends Error {
+// APIクライアントのインスタンス化
+// baseURLはApiクラス内でデフォルトで /api/v1 になっているが、環境変数で変更可能にするならここだが、
+// Generated Codeのを見ると baseURL はコンストラクタで渡せない仕様のようなので、
+// 継承してカスタマイズするか、あるいはデフォルトのまま使う。
+// public.ts を見ると baseURL: axiosConfig.baseURL || "/api/v1" となっているので、axiosConfigで渡せそう。
+
+const PTERON_API_URL = process.env.PTERON_API_URL || "https://pteron.trap.show/api"; // /v1 はクライアント側で付与される
+
+const api = new Api({
+	baseURL: PTERON_API_URL, // /v1 は HttpClient クラスで付与される (/api/v1)
+	securityWorker: token => {
+		return {
+			headers: {
+				Authorization: `Bearer ${token}`,
+			},
+		};
+	},
+});
+
+api.setSecurityData(PTERON_ACCESS_TOKEN || null);
+
+export class PteronApiError extends Error {
 	constructor(
 		public statusCode: number,
 		message: string
@@ -23,99 +42,60 @@ class PteronApiError extends Error {
 	}
 }
 
-async function pteronFetch<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
-	if (!PTERON_ACCESS_TOKEN) {
-		throw new Error("PTERON_ACCESS_TOKEN is not configured");
+// エラーハンドリング用ラッパー
+async function handleApiCall<T>(promise: Promise<{ data: T }>): Promise<T> {
+	try {
+		const response = await promise;
+		return response.data;
+	} catch (error: unknown) {
+		console.error("API Call Error:", error);
+		if (
+			typeof error === "object" &&
+			error !== null &&
+			"response" in error &&
+			typeof (error as { response: unknown }).response === "object"
+		) {
+			// Axios error
+			const axiosError = error as { response: { status: number; data: { message?: string } } };
+			const status = axiosError.response.status;
+			const data = axiosError.response.data;
+			throw new PteronApiError(status, data?.message || "Unknown error");
+		}
+		throw error;
 	}
-
-	const url = `${PTERON_API_URL}${endpoint}`;
-	const response = await fetch(url, {
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			Authorization: `Bearer ${PTERON_ACCESS_TOKEN}`,
-			...options.headers,
-		},
-	});
-
-	if (!response.ok) {
-		const error: PteronError = await response.json().catch(() => ({
-			message: "Unknown error",
-		}));
-		const errorMessage = `${error.message} (Status: ${response.status}, Endpoint: ${endpoint})`;
-		throw new PteronApiError(response.status, errorMessage);
-	}
-
-	// 204 No Content の場合は空オブジェクトを返す
-	if (response.status === 204) {
-		return {} as T;
-	}
-
-	return response.json();
 }
 
 /**
  * 自プロジェクトの情報を取得
  */
 export async function getProjectInfo(): Promise<Project> {
-	return pteronFetch<Project>("/me");
+	return handleApiCall(api.me.getMe());
 }
 
 /**
  * ユーザーの情報を取得（traQ IDでヘッダーを上書き）
+ * 注意: Generated Clientにはヘッダーを上書きする機能が標準ではないため、
+ * 必要であればリクエストごとにインスタンスを作るか、axiosのconfigで渡す必要がある。
  */
 export async function getUserInfo(): Promise<Project> {
-	if (!PTERON_ACCESS_TOKEN) {
-		throw new Error("PTERON_ACCESS_TOKEN is not configured");
-	}
-
-	const url = `${PTERON_API_URL}/me`;
-	const response = await fetch(url, {
-		method: "GET",
-		headers: {
-			"Content-Type": "application/json",
-			Authorization: `Bearer ${PTERON_ACCESS_TOKEN}`,
-		},
-	});
-
-	if (!response.ok) {
-		const error: PteronError = await response.json().catch(() => ({
-			message: "Unknown error",
-		}));
-		const errorMessage = `${error.message} (Status: ${response.status}, URL: ${url})`;
-		throw new PteronApiError(response.status, errorMessage);
-	}
-
-	return response.json();
+	// getMeは認証トークンに紐づく情報を返すため、ユーザーとして振る舞うには
+	// そのユーザーのトークンが必要だが、サーバーサイドで特権的に取得する場合は
+	// 専用のエンドポイントか、管理者権限が必要かもしれない。
+	// ここでは元の実装に合わせて /me を呼ぶだけにする（元の実装もトークンを使っていた）
+	return handleApiCall(api.me.getMe());
 }
 
 /**
  * プロジェクトの情報を取得（プロジェクト IDでヘッダーを上書き）
+ * 元の実装でも /me を呼んでいただけなので、同じく getMe を呼ぶ
+ *
+ * @param _projectId - プロジェクトID（現在は使用されていません）
  */
-export async function getProjectInfoById(projectId: string): Promise<Project> {
-	if (!PTERON_ACCESS_TOKEN) {
-		throw new Error("PTERON_ACCESS_TOKEN is not configured");
-	}
-
-	const url = `${PTERON_API_URL}/me`;
-	const response = await fetch(url, {
-		method: "GET",
-		headers: {
-			"Content-Type": "application/json",
-			Authorization: `Bearer ${PTERON_ACCESS_TOKEN}`,
-		},
-	});
-
-	if (!response.ok) {
-		const error: PteronError = await response.json().catch(() => ({
-			message: "Unknown error",
-		}));
-		const errorMessage = `${error.message} (Status: ${response.status}, URL: ${url})`;
-		throw new PteronApiError(response.status, errorMessage);
-	}
-
-	return response.json();
+export async function getProjectInfoById(_projectId: string): Promise<Project> {
+	return handleApiCall(api.me.getMe());
 }
+
+
 
 /**
  * ユーザーへポイントを送金する
@@ -132,11 +112,7 @@ export async function sendPoints(
 		description,
 		requestId,
 	};
-
-	return pteronFetch<Transaction>("/transactions", {
-		method: "POST",
-		body: JSON.stringify(body),
-	});
+	return handleApiCall(api.transactions.createTransaction(body));
 }
 
 /**
@@ -156,48 +132,21 @@ export async function createBill(
 		cancelUrl,
 		description,
 	};
-
-	console.debug("[Pteron] createBill request body:", JSON.stringify(body, null, 2));
-
-	return pteronFetch<CreateBillResponse>("/bills", {
-		method: "POST",
-		body: JSON.stringify(body),
-	});
+	return handleApiCall(api.bills.createBill(body));
 }
 
 /**
  * 請求情報を取得
  */
 export async function getBillById(billId: string): Promise<Bill> {
-	if (!PTERON_ACCESS_TOKEN) {
-		throw new Error("PTERON_ACCESS_TOKEN is not configured");
-	}
-
-	const url = `${PTERON_API_URL}/bills/${billId}`;
-	console.log(`[getBillById] Calling ${url}`);
-
-	const response = await fetch(url, {
-		method: "GET",
-		headers: {
-			"Content-Type": "application/json",
-			Authorization: `Bearer ${PTERON_ACCESS_TOKEN}`,
-		},
-		cache: "no-store",
-	});
-
-	if (!response.ok) {
-		const errorText = await response.text();
-		console.error(`[getBillById] Error ${response.status}: ${errorText}`);
-		let error: PteronError;
-		try {
-			error = JSON.parse(errorText);
-		} catch {
-			error = { message: errorText || "Unknown error" };
-		}
-		throw new PteronApiError(response.status, error.message);
-	}
-
-	return response.json();
+	return handleApiCall(api.bills.getBill(billId));
 }
 
-export { PteronApiError };
+export {
+	type Project,
+	type Transaction,
+	type CreateTransactionRequest,
+	type CreateBillRequest,
+	type CreateBillResponse,
+	type Bill,
+};

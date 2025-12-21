@@ -18,6 +18,7 @@ function MockPaymentContent() {
 	const searchParams = useSearchParams();
 	const successUrl = searchParams.get("success_url");
 	const cancelUrl = searchParams.get("cancel_url");
+	const billId = searchParams.get("bill_id");
 
 	if (!successUrl || !cancelUrl) {
 		return (
@@ -27,12 +28,19 @@ function MockPaymentContent() {
 		);
 	}
 
+	// Pteronと同様に、リダイレクト時にbillIdとstatusをクエリパラメータとして追加
 	const handlePay = () => {
-		window.location.href = successUrl;
+		const url = new URL(successUrl, window.location.origin);
+		if (billId) url.searchParams.set("billId", billId);
+		url.searchParams.set("status", "success");
+		window.location.href = url.toString();
 	};
 
 	const handleCancel = () => {
-		window.location.href = cancelUrl;
+		const url = new URL(cancelUrl, window.location.origin);
+		if (billId) url.searchParams.set("billId", billId);
+		url.searchParams.set("status", "declined");
+		window.location.href = url.toString();
 	};
 
 	return (

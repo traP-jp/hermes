@@ -113,12 +113,14 @@ export const handlers = [
 	// POST /bills
 	http.post(`${PTERON_API_URL}/bills`, async ({ request }) => {
 		const body = (await request.json()) as { success_url: string; cancel_url: string };
+		const billId = crypto.randomUUID();
 		const params = new URLSearchParams({
 			success_url: body.success_url,
 			cancel_url: body.cancel_url,
+			bill_id: billId, // mock-paymentでリダイレクト時に使用
 		});
 		return HttpResponse.json({
-			bill_id: crypto.randomUUID(),
+			bill_id: billId,
 			payment_url: `/mock-payment?${params.toString()}`,
 			expires_at: new Date(Date.now() + 3600 * 1000).toISOString(),
 		});

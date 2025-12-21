@@ -132,18 +132,22 @@ export async function requestBet(betAmount: number): Promise<ActionResult<BetReq
 
 		console.log(`[requestBet] User: ${userId}, BetAmount: ${betAmount}`);
 
-		// 請求を作成して支払いページへリダイレクト（結果はまだ決定しない）
-		const billResult = await requestPoints({
-			baseUrl,
-			amount: betAmount,
-			description: "スロット賭け金",
-		});
-
-		if (!billResult.success || !billResult.data) {
-			return { success: false, error: billResult.error || "請求の作成に失敗しました" };
+		if (!userId) {
+			return { success: false, error: "ユーザー情報が取得できません" };
 		}
 
-		const bill = billResult.data;
+		// 請求を作成
+		// Pteronがリダイレクト時に自動で ?billId=XXX&status=success/failed/declined を追加する
+		const bill = await createBill(
+			userId,
+			betAmount,
+			`${baseUrl}/`, // 支払い成功時の戻り先（Pteronが自動でbillId,statusを追加）
+			`${baseUrl}/`, // キャンセル時の戻り先
+			"スロット賭け金"
+		);
+
+		// ページを再検証
+		revalidatePath("/");
 
 		return {
 			success: true,
@@ -164,6 +168,7 @@ export async function requestBet(betAmount: number): Promise<ActionResult<BetReq
 		return { success: false, error: "ベット請求の作成に失敗しました" };
 	}
 }
+
 export async function requestPoints({
 	baseUrl,
 	amount = 10,
