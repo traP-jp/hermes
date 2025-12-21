@@ -1,4 +1,4 @@
-FROM node:25-alpine
+FROM node:25-alpine AS builder
 
 # pnpmをインストール（このレイヤーはキャッシュされる）
 RUN npm install -g pnpm@10.15.1
@@ -14,10 +14,17 @@ RUN pnpm install --frozen-lockfile
 COPY . .
 RUN pnpm build
 
-# public と static ファイルをstandaloneにコピー
-RUN cp -r src/public .next/standalone/ && \
-    mkdir -p .next/standalone/.next && \
-    cp -r .next/static .next/standalone/.next/
+# 本番用の軽量イメージ
+FROM node:25-alpine AS runner
+
+WORKDIR /app
+
+# ビルド成果物をコピー
+COPY --from=builder /app/.next/standalone ./
+COPY --from=builder /app/.next/static ./.next/static
+COPY --from=builder /app/src/public ./src/public
 
 ENV HOSTNAME=0.0.0.0
-CMD ["node", ".next/standalone/server.js"]
+ENV NODE_ENV=production
+
+CMD ["node", "server.js"]
