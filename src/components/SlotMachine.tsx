@@ -4,7 +4,7 @@ import { useState, useTransition, useRef, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@heroui/button";
 import { Input } from "@heroui/input";
-import { spinSlot } from "@/actions/pteron";
+import { spinSlot, finalizeSpin } from "@/actions/pteron";
 import { SlotResult } from "@/types/pteron";
 
 // シンボルの絵文字マッピング
@@ -97,6 +97,15 @@ export function SlotMachine({ projectBalance: initialProjectBalance }: { project
                     setResult(slotResult);
                     setProjectBalance(slotResult.projectBalanceAfter);
 
+                        // 請求が返ってきたら支払いページを開き、完了後に確定ボタンで配当処理を呼ぶ
+                        if (slotResult.paymentUrl) {
+                            try {
+                                window.open(slotResult.paymentUrl, "_blank");
+                                setMessage({ type: "info", text: "支払いページを新しいタブで開きました。支払い後に「支払い完了を登録」を押してください。" });
+                            } catch (e) {
+                                console.error(e);
+                            }
+                        }
                     // メッセージを表示
                     if (slotResult.matchType === "jackpot") {
                         setMessage({ 
@@ -233,6 +242,27 @@ export function SlotMachine({ projectBalance: initialProjectBalance }: { project
                             {result.winAmount >= result.betAmount ? "+" : ""}{result.winAmount - result.betAmount}
                         </span> copia</p>
                     </div>
+                    {result.billId && (
+                        <div className="mt-3">
+                            <Button
+                                onPress={async () => {
+                                    setMessage(null);
+                                    const res = await finalizeSpin(result.billId as string, result.betAmount, result.winAmount);
+                                    if (res.success && res.data) {
+                                        setProjectBalance(res.data.projectBalanceAfter);
+                                        setMessage({ type: "success", text: "支払い確認と配当処理が完了しました" });
+                                        router.refresh();
+                                    } else {
+                                        setMessage({ type: "error", text: res.error || "支払い確認に失敗しました" });
+                                    }
+                                }}
+                                size="sm"
+                                className="mt-2 bg-blue-700"
+                            >
+                                支払い完了を登録
+                            </Button>
+                        </div>
+                    )}
                 </div>
             )}
         </div>

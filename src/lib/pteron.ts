@@ -6,6 +6,7 @@ import {
 	CreateTransactionRequest,
 	CreateBillRequest,
 	CreateBillResponse,
+	Bill,
 	PteronError,
 } from "@/types/pteron";
 
@@ -193,6 +194,41 @@ export async function createBill(
 		method: "POST",
 		body: JSON.stringify(body),
 	});
+}
+
+/**
+ * 請求情報を取得
+ */
+export async function getBillById(billId: string): Promise<Bill> {
+	if (!PTERON_ACCESS_TOKEN) {
+		throw new Error("PTERON_ACCESS_TOKEN is not configured");
+	}
+
+	const url = `${PTERON_API_URL}/bills/${billId}`;
+	console.log(`[getBillById] Calling ${url}`);
+
+	const response = await fetch(url, {
+		method: "GET",
+		headers: {
+			"Content-Type": "application/json",
+			"Authorization": `Bearer ${PTERON_ACCESS_TOKEN}`,
+		},
+		cache: "no-store",
+	});
+
+	if (!response.ok) {
+		const errorText = await response.text();
+		console.error(`[getBillById] Error ${response.status}: ${errorText}`);
+		let error: PteronError;
+		try {
+			error = JSON.parse(errorText);
+		} catch {
+			error = { message: errorText || "Unknown error" };
+		}
+		throw new PteronApiError(response.status, error.message);
+	}
+
+	return response.json();
 }
 
 export { PteronApiError };

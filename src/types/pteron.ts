@@ -59,6 +59,8 @@ export interface SlotResult {
 	userBalanceAfter: number;
 	projectBalanceAfter: number;
 	transactionId?: string;
+	billId?: string;
+	paymentUrl?: string;
 }
 
 export interface PteronError {
