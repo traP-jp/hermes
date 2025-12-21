@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Button } from "@heroui/button";
 import { Input } from "@heroui/input";
 import { spinSlot, finalizeSpin } from "@/actions/pteron";
-import { SlotResult } from "@/types/pteron";
+import { SlotResult } from "@/types";
 
 // シンボルの絵文字マッピング
 const SYMBOLS = ["🍒", "🍊", "🍋", "🍌", "🍉", "⭐", "💎", "🎁", "🎰", "👑"];

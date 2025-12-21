@@ -1,5 +1,6 @@
 // Pteron API クライアント
 
+import { PteronError } from "@/types";
 import {
 	Project,
 	Transaction,
@@ -7,7 +8,6 @@ import {
 	CreateBillRequest,
 	CreateBillResponse,
 	Bill,
-	PteronError,
 } from "@/types/pteron";
 
 const PTERON_API_URL = process.env.PTERON_API_URL || "https://pteron.trap.show/api/v1";
@@ -23,17 +23,14 @@ class PteronApiError extends Error {
 	}
 }
 
-async function pteronFetch<T>(
-	endpoint: string,
-	options: RequestInit = {}
-): Promise<T> {
+async function pteronFetch<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
 	if (!PTERON_ACCESS_TOKEN) {
 		throw new Error("PTERON_ACCESS_TOKEN is not configured");
 	}
 
 	const url = `${PTERON_API_URL}${endpoint}`;
 	console.log(`[pteronFetch] Calling ${url}`);
-	
+
 	const response = await fetch(url, {
 		...options,
 		headers: {
@@ -47,7 +44,7 @@ async function pteronFetch<T>(
 	if (!response.ok) {
 		const errorText = await response.text();
 		console.error(`[pteronFetch] Error ${response.status}: ${errorText}`);
-		
+
 		let error: PteronError;
 		try {
 			error = JSON.parse(errorText);
@@ -82,12 +79,12 @@ export async function getUserInfo(userId: string): Promise<Project> {
 
 	const url = `${PTERON_API_URL}/me`;
 	console.log(`[getUserInfo] Calling ${url} with userId: ${userId}`);
-	
+
 	const response = await fetch(url, {
 		method: "GET",
 		headers: {
 			"Content-Type": "application/json",
-			"Authorization": `Bearer ${PTERON_ACCESS_TOKEN}`,
+			Authorization: `Bearer ${PTERON_ACCESS_TOKEN}`,
 			"X-Forwarded-User": userId,
 		},
 		cache: "no-store",
@@ -96,7 +93,7 @@ export async function getUserInfo(userId: string): Promise<Project> {
 	if (!response.ok) {
 		const errorText = await response.text();
 		console.error(`[getUserInfo] Error ${response.status}: ${errorText}`);
-		
+
 		let error: PteronError;
 		try {
 			error = JSON.parse(errorText);
@@ -119,12 +116,12 @@ export async function getProjectInfoById(projectId: string): Promise<Project> {
 
 	const url = `${PTERON_API_URL}/me`;
 	console.log(`[getProjectInfoById] Calling ${url} with projectId: ${projectId}`);
-	
+
 	const response = await fetch(url, {
 		method: "GET",
 		headers: {
 			"Content-Type": "application/json",
-			"Authorization": `Bearer ${PTERON_ACCESS_TOKEN}`,
+			Authorization: `Bearer ${PTERON_ACCESS_TOKEN}`,
 			"X-Forwarded-User": projectId,
 		},
 		cache: "no-store",
@@ -133,7 +130,7 @@ export async function getProjectInfoById(projectId: string): Promise<Project> {
 	if (!response.ok) {
 		const errorText = await response.text();
 		console.error(`[getProjectInfoById] Error ${response.status}: ${errorText}`);
-		
+
 		let error: PteronError;
 		try {
 			error = JSON.parse(errorText);
@@ -157,10 +154,10 @@ export async function sendPoints(
 	fromUser?: string
 ): Promise<Transaction> {
 	const body: CreateTransactionRequest = {
-		to_user: toUser,
+		toUser,
 		amount,
 		description,
-		request_id: requestId,
+		requestId,
 	};
 
 	const headers = fromUser ? { "X-Forwarded-User": fromUser } : undefined;
@@ -187,10 +184,10 @@ export async function createBill(
 	}
 
 	const body: CreateBillRequest = {
-		target_user: targetUser,
+		targetUser,
 		amount,
-		success_url: successUrl,
-		cancel_url: cancelUrl,
+		successUrl,
+		cancelUrl,
 		description,
 	};
 
@@ -207,7 +204,7 @@ export async function createBill(
 		method: "POST",
 		headers: {
 			"Content-Type": "application/json",
-			"Authorization": `Bearer ${PTERON_ACCESS_TOKEN}`,
+			Authorization: `Bearer ${PTERON_ACCESS_TOKEN}`,
 		},
 		body: JSON.stringify(body),
 		cache: "no-store",
@@ -245,7 +242,7 @@ export async function getBillById(billId: string): Promise<Bill> {
 		method: "GET",
 		headers: {
 			"Content-Type": "application/json",
-			"Authorization": `Bearer ${PTERON_ACCESS_TOKEN}`,
+			Authorization: `Bearer ${PTERON_ACCESS_TOKEN}`,
 		},
 		cache: "no-store",
 	});
