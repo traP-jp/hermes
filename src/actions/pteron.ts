@@ -54,8 +54,7 @@ export async function fetchProjectInfo(): Promise<ActionResult<Project>> {
  */
 export async function givePoints(): Promise<ActionResult<Transaction>> {
 	try {
-		const headersList = await headers();
-		const toUser = headersList.get("X-Forwarded-User") || process.env.PTERON_USER_ID;
+		const toUser = await getMe();
 
 		console.log(`[givePoints] toUser: ${toUser}`);
 
@@ -115,8 +114,8 @@ export async function fetchProjectBalance(): Promise<ActionResult<Project>> {
  */
 export async function spinSlot(betAmount: number): Promise<ActionResult<SlotResult>> {
 	try {
+		const userId = await getMe();
 		const headersList = await headers();
-		const userId = headersList.get("X-Forwarded-User") || "unknown";
 		const host = headersList.get("host") || "localhost:3000";
 		const protocol = headersList.get("x-forwarded-proto") || "http";
 		const baseUrl = `${protocol}://${host}`;
@@ -173,7 +172,7 @@ export async function spinSlot(betAmount: number): Promise<ActionResult<SlotResu
 		revalidateTag("project-balance");
 
 		const updatedProjectInfo = await getProjectInfo();
-		const updatedUserInfo = await getUserInfo(userId);
+		const updatedUserInfo = await getUserInfo();
 
 		return {
 			success: true,
@@ -209,8 +208,7 @@ export async function requestPoints({
 	description?: string;
 }): Promise<ActionResult<CreateBillResponse>> {
 	// リクエストユーザーの traP ID を取得（ヘッダーから）
-	const headersList = await headers();
-	const targetUser = headersList.get("X-Forwarded-User") || process.env.PTERON_USER_ID;
+	const targetUser = await getMe();
 
 	console.log(
 		`[requestPoints] targetUser: ${targetUser}, amount: ${amount}, baseUrl: ${baseUrl}`
@@ -253,8 +251,7 @@ export async function finalizeSpin(
 	winAmount: number
 ): Promise<ActionResult<SlotResult>> {
 	try {
-		const headersList = await headers();
-		const userId = headersList.get("X-Forwarded-User") || "unknown";
+		const userId = await getMe();
 
 		// bill のステータスを確認
 		const { getBillById } = await import("@/lib/pteron");
@@ -280,7 +277,7 @@ export async function finalizeSpin(
 		revalidateTag("project-balance");
 
 		const updatedProjectInfo = await getProjectInfo();
-		const updatedUserInfo = await getUserInfo(userId);
+		const updatedUserInfo = await getUserInfo();
 
 		return {
 			success: true,

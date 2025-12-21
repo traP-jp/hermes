@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition, useRef, useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@heroui/button";
 import { Input } from "@heroui/input";
 import { spinSlot, finalizeSpin } from "@/actions/pteron";
@@ -18,6 +18,7 @@ interface ReelAnimation {
 
 export function SlotMachine({ projectBalance: initialProjectBalance }: { projectBalance: number }) {
     const router = useRouter();
+    const searchParams = useSearchParams();
     const [betAmount, setBetAmount] = useState<number>(10);
     const [projectBalance, setProjectBalance] = useState(initialProjectBalance);
     const [message, setMessage] = useState<{ type: "success" | "error" | "info"; text: string } | null>(null);
@@ -33,6 +34,7 @@ export function SlotMachine({ projectBalance: initialProjectBalance }: { project
     const [result, setResult] = useState<SlotResult | null>(null);
     const spinIntervalRef = useRef<NodeJS.Timeout | null>(null);
     const stoppedReelsRef = useRef<boolean[]>([false, false, false]);
+    const processedBillIdRef = useRef<string | null>(null);
 
     // アニメーションループを開始
     const startAnimation = () => {
@@ -82,12 +84,15 @@ export function SlotMachine({ projectBalance: initialProjectBalance }: { project
                 const slotResult = result.data;
 
                 // 支払いページのURLが返ってきたら、即座にリダイレクト
-                if (slotResult.paymentUrl) {
+                if (slotResult.paymentUrl && slotResult.billId) {
                     // アニメーションをキャンセル
                     if (spinIntervalRef.current) {
                         clearInterval(spinIntervalRef.current);
                     }
                     setIsAnimating(false);
+                    
+                    // スロット結果をローカルストレージに保存
+                    localStorage.setItem(`slot_result_${slotResult.billId}`, JSON.stringify(slotResult));
                     
                     console.log("Redirecting to payment URL:", slotResult.paymentUrl);
                     // ページリダイレクト
@@ -154,6 +159,87 @@ export function SlotMachine({ projectBalance: initialProjectBalance }: { project
             }
         };
     }, []);
+
+    // 決済後のクエリパラメータを検出して自動的に処理を実行
+    useEffect(() => {
+        const billId = searchParams.get("id");
+        
+        if (billId && billId !== processedBillIdRef.current) {
+            console.log("Payment completed, processing bill:", billId);
+            processedBillIdRef.current = billId;
+            
+            // クエリパラメータをクリア
+            const newUrl = window.location.pathname;
+            window.history.replaceState({}, "", newUrl);
+            
+            // ローカルストレージから保存されたスロット結果を取得
+            const savedResult = localStorage.getItem(`slot_result_${billId}`);
+            if (savedResult) {
+                const slotData = JSON.parse(savedResult) as SlotResult;
+                
+                setMessage({ type: "info", text: "決済が完了しました。ルーレットを回します..." });
+                startAnimation();
+                
+                // アニメーション開始
+                setTimeout(() => {
+                    // 各リールを順番に停止
+                    stopReel(0, slotData.reels[0]);
+                }, 500);
+                
+                setTimeout(() => {
+                    stopReel(1, slotData.reels[1]);
+                }, 1000);
+                
+                setTimeout(async () => {
+                    stopReel(2, slotData.reels[2]);
+                    
+                    // アニメーション終了
+                    if (spinIntervalRef.current) {
+                        clearInterval(spinIntervalRef.current);
+                    }
+                    setIsAnimating(false);
+                    
+                    // 決済完了処理
+                    const finalizeResult = await finalizeSpin(billId, slotData.betAmount, slotData.winAmount);
+                    
+                    if (finalizeResult.success && finalizeResult.data) {
+                        setResult(finalizeResult.data);
+                        setProjectBalance(finalizeResult.data.projectBalanceAfter);
+                        
+                        // メッセージを表示
+                        if (slotData.matchType === "jackpot") {
+                            setMessage({ 
+                                type: "success", 
+                                text: `🎉 ジャックポット！${slotData.winAmount}copiaを獲得しました！` 
+                            });
+                        } else if (slotData.matchType === "three") {
+                            setMessage({ 
+                                type: "success", 
+                                text: `🎊 3つ揃った！${slotData.winAmount}copiaを獲得しました！` 
+                            });
+                        } else if (slotData.matchType === "two") {
+                            setMessage({ 
+                                type: "success", 
+                                text: `✨ 2つ揃った！${slotData.winAmount}copiaを獲得しました！` 
+                            });
+                        } else {
+                            const lostAmount = slotData.betAmount - slotData.winAmount;
+                            setMessage({ 
+                                type: "info", 
+                                text: `ハズレ... ${lostAmount}copia失いました` 
+                            });
+                        }
+                        
+                        // ローカルストレージから削除
+                        localStorage.removeItem(`slot_result_${billId}`);
+                        router.refresh();
+                    } else {
+                        setMessage({ type: "error", text: finalizeResult.error || "決済完了処理に失敗しました" });
+                    }
+                }, 1500);
+            }
+        }
+    }, [searchParams, router]);
 
     return (
         <div className="w-full max-w-2xl mx-auto p-4 bg-linear-to-b from-purple-900 via-red-900 to-yellow-900 rounded-2xl shadow-2xl">
