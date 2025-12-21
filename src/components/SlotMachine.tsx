@@ -10,6 +10,9 @@ import { SlotResult } from "@/types";
 // シンボルの絵文字マッピング
 const SYMBOLS = ["🍒", "🍊", "🍋", "🍌", "🍉", "⭐", "💎", "🎁", "🎰", "👑"];
 
+// ステップの型定義
+type GameStep = "bet" | "spinning" | "result";
+
 interface ReelAnimation {
 	reel1: number;
 	reel2: number;
@@ -19,35 +22,34 @@ interface ReelAnimation {
 export function SlotMachine({ projectBalance: initialProjectBalance }: { projectBalance: number }) {
 	const router = useRouter();
 	const searchParams = useSearchParams();
+
+	// ステップ管理
+	const [step, setStep] = useState<GameStep>("bet");
+
+	// ゲーム状態
 	const [betAmount, setBetAmount] = useState<number>(10);
 	const [projectBalance, setProjectBalance] = useState(initialProjectBalance);
-	const [message, setMessage] = useState<{
-		type: "success" | "error" | "info";
-		text: string;
-	} | null>(null);
-	const [isSpinning, startSpinning] = useTransition();
+	const [result, setResult] = useState<SlotResult | null>(null);
+	const [error, setError] = useState<string | null>(null);
+	const [isProcessing, startProcessing] = useTransition();
 
+	// アニメーション状態
 	const [animation, setAnimation] = useState<ReelAnimation>({
 		reel1: 0,
 		reel2: 0,
 		reel3: 0,
 	});
-
-	const [isAnimating, setIsAnimating] = useState(false);
-	const [result, setResult] = useState<SlotResult | null>(null);
 	const spinIntervalRef = useRef<NodeJS.Timeout | null>(null);
 	const stoppedReelsRef = useRef<boolean[]>([false, false, false]);
 	const processedBillIdRef = useRef<string | null>(null);
 
 	// アニメーションループを開始
 	const startAnimation = () => {
-		// 既存のインターバルをクリア
 		if (spinIntervalRef.current) {
 			clearInterval(spinIntervalRef.current);
 		}
 		stoppedReelsRef.current = [false, false, false];
 		setAnimation({ reel1: 0, reel2: 0, reel3: 0 });
-		setIsAnimating(true);
 
 		spinIntervalRef.current = setInterval(() => {
 			setAnimation(prev => ({
@@ -55,7 +57,7 @@ export function SlotMachine({ projectBalance: initialProjectBalance }: { project
 				reel2: (prev.reel2 + 1) % 10,
 				reel3: (prev.reel3 + 1) % 10,
 			}));
-		}, 50); // 回転速度調整
+		}, 50);
 	};
 
 	// 特定のリールを停止
@@ -69,24 +71,21 @@ export function SlotMachine({ projectBalance: initialProjectBalance }: { project
 		}));
 	};
 
-	// スロット実行（ベット請求を作成して決済ページへリダイレクト）
-	const handleSpin = () => {
+	// ベットして決済ページへ移動
+	const handleBet = () => {
 		if (betAmount <= 0) {
-			setMessage({ type: "error", text: "ベット額は0より大きい値を入力してください" });
+			setError("ベット額は0より大きい値を入力してください");
 			return;
 		}
 
-		setMessage(null);
-		setResult(null);
+		setError(null);
 
-		startSpinning(async () => {
-			// ベット請求を作成（結果はまだ決定しない）
+		startProcessing(async () => {
 			const result = await requestBet(betAmount);
 
 			if (result.success && result.data) {
 				const betData = result.data;
 
-				// ベット額のみをローカルストレージに保存（結果は保存しない）
 				localStorage.setItem(
 					`bet_data_${betData.billId}`,
 					JSON.stringify({
@@ -95,15 +94,20 @@ export function SlotMachine({ projectBalance: initialProjectBalance }: { project
 					})
 				);
 
-				console.log("Redirecting to payment URL:", betData.paymentUrl);
-				// 決済ページへリダイレクト
 				window.location.href = betData.paymentUrl;
 			} else {
-				setMessage({ type: "error", text: result.error || "エラーが発生しました" });
+				setError(result.error || "エラーが発生しました");
 			}
 		});
 	};
 
+	// もう一度プレイ
+	const handlePlayAgain = () => {
+		setResult(null);
+		setStep("bet");
+	};
+
+	// クリーンアップ
 	useEffect(() => {
 		return () => {
 			if (spinIntervalRef.current) {
@@ -112,7 +116,7 @@ export function SlotMachine({ projectBalance: initialProjectBalance }: { project
 		};
 	}, []);
 
-	// 決済後のクエリパラメータを検出してルーレットを回す
+	// 決済完了後の処理
 	useEffect(() => {
 		const billId = searchParams.get("id");
 
@@ -120,77 +124,49 @@ export function SlotMachine({ projectBalance: initialProjectBalance }: { project
 			console.log("Payment completed, processing bill:", billId);
 			processedBillIdRef.current = billId;
 
-			// クエリパラメータをクリア
 			const newUrl = window.location.pathname;
 			window.history.replaceState({}, "", newUrl);
 
-			// ローカルストレージから保存されたベットデータを取得
 			const savedBetData = localStorage.getItem(`bet_data_${billId}`);
 			if (savedBetData) {
 				const betData = JSON.parse(savedBetData) as { billId: string; betAmount: number };
 
-				setMessage({ type: "info", text: "決済が完了しました。ルーレットを回します..." });
+				// スピン画面に移動
+				setStep("spinning");
 				startAnimation();
 
-				// 決済完了後に結果を取得（ここで初めて結果が決定される）
+				// 結果を取得
 				const processResult = async () => {
 					const finalizeResult = await finalizeSpin(billId, betData.betAmount);
 
 					if (finalizeResult.success && finalizeResult.data) {
 						const slotData = finalizeResult.data;
 
-						// 各リールを順番に停止
-						setTimeout(() => stopReel(0, slotData.reels[0]), 500);
-						setTimeout(() => stopReel(1, slotData.reels[1]), 1000);
+						// リールを順番に停止
+						setTimeout(() => stopReel(0, slotData.reels[0]), 800);
+						setTimeout(() => stopReel(1, slotData.reels[1]), 1400);
 						setTimeout(() => {
 							stopReel(2, slotData.reels[2]);
 
-							// アニメーション終了
 							if (spinIntervalRef.current) {
 								clearInterval(spinIntervalRef.current);
 							}
-							setIsAnimating(false);
 
-							setResult(slotData);
-							setProjectBalance(slotData.projectBalanceAfter);
-
-							// メッセージを表示
-							if (slotData.matchType === "jackpot") {
-								setMessage({
-									type: "success",
-									text: `🎉 ジャックポット！${slotData.winAmount}copiaを獲得しました！`,
-								});
-							} else if (slotData.matchType === "three") {
-								setMessage({
-									type: "success",
-									text: `🎊 3つ揃った！${slotData.winAmount}copiaを獲得しました！`,
-								});
-							} else if (slotData.matchType === "two") {
-								setMessage({
-									type: "success",
-									text: `✨ 2つ揃った！${slotData.winAmount}copiaを獲得しました！`,
-								});
-							} else {
-								const lostAmount = slotData.betAmount;
-								setMessage({
-									type: "info",
-									text: `ハズレ... ${lostAmount}copia失いました`,
-								});
-							}
-
-							// ローカルストレージから削除
-							localStorage.removeItem(`bet_data_${billId}`);
-							router.refresh();
-						}, 1500);
+							// 結果画面に移動
+							setTimeout(() => {
+								setResult(slotData);
+								setProjectBalance(slotData.projectBalanceAfter);
+								setStep("result");
+								localStorage.removeItem(`bet_data_${billId}`);
+								router.refresh();
+							}, 500);
+						}, 2000);
 					} else {
 						if (spinIntervalRef.current) {
 							clearInterval(spinIntervalRef.current);
 						}
-						setIsAnimating(false);
-						setMessage({
-							type: "error",
-							text: finalizeResult.error || "決済完了処理に失敗しました",
-						});
+						setError(finalizeResult.error || "決済完了処理に失敗しました");
+						setStep("bet");
 					}
 				};
 
@@ -199,131 +175,207 @@ export function SlotMachine({ projectBalance: initialProjectBalance }: { project
 		}
 	}, [searchParams, router]);
 
+	// リール表示コンポーネント
+	const ReelDisplay = ({ showResult = false }: { showResult?: boolean }) => (
+		<div className="flex justify-center gap-4">
+			{[0, 1, 2].map(index => (
+				<div
+					key={index}
+					className="w-24 h-28 bg-gradient-to-b from-yellow-200 to-yellow-100 rounded-xl shadow-lg border-4 border-yellow-400 flex items-center justify-center"
+				>
+					<div className="text-6xl font-bold drop-shadow-lg">
+						{showResult && result
+							? SYMBOLS[result.reels[index]]
+							: SYMBOLS[
+									index === 0
+										? animation.reel1
+										: index === 1
+											? animation.reel2
+											: animation.reel3
+								]}
+					</div>
+				</div>
+			))}
+		</div>
+	);
+
 	return (
-		<div className="w-full max-w-2xl mx-auto p-4 bg-linear-to-b from-purple-900 via-red-900 to-yellow-900 rounded-2xl shadow-2xl">
+		<div className="w-full max-w-2xl mx-auto p-6 bg-gradient-to-b from-purple-900 via-red-900 to-yellow-900 rounded-2xl shadow-2xl min-h-[500px]">
 			{/* ヘッダー */}
-			<div className="text-center mb-4">
-				<h1 className="text-3xl font-bold text-yellow-300 mb-1 drop-shadow-lg">
+			<div className="text-center mb-6">
+				<h1 className="text-4xl font-bold text-yellow-300 mb-2 drop-shadow-lg">
 					🎰 HERMES SLOT 🎰
 				</h1>
-				<p className="text-white text-sm">あなたの運を試してみてください</p>
-			</div>
-
-			{/* 残高表示 */}
-			<div className="bg-black bg-opacity-50 rounded-lg p-3 mb-4 border-4 border-yellow-400">
-				<p className="text-yellow-300 text-lg font-bold text-center">
-					🏦 プロジェクト残高: <span className="text-xl">{projectBalance}</span> copia
-				</p>
-			</div>
-
-			{/* リール */}
-			<div className="bg-black rounded-lg p-4 mb-4 border-4 border-yellow-400 shadow-inner">
-				<div className="flex justify-center gap-4 mb-3">
-					{[0, 1, 2].map(index => (
-						<div
-							key={index}
-							className="w-20 h-24 bg-linear-to-b from-yellow-200 to-yellow-100 rounded-lg shadow-lg border-4 border-yellow-400 flex items-center justify-center"
-						>
-							<div className="text-5xl font-bold drop-shadow-lg">
-								{
-									SYMBOLS[
-										index === 0
-											? animation.reel1
-											: index === 1
-												? animation.reel2
-												: animation.reel3
-									]
-								}
-							</div>
-						</div>
-					))}
+				<div className="bg-black/50 rounded-lg p-2 inline-block">
+					<p className="text-yellow-300 font-bold">
+						🏦 残高: <span className="text-2xl">{projectBalance}</span> copia
+					</p>
 				</div>
+			</div>
 
-				{/* 結果表示 */}
-				{result && (
-					<div className="text-center">
-						<p className="text-xl font-bold">
-							{result.matchType === "jackpot" && "🎉 JACKPOT! 🎉"}
-							{result.matchType === "three" && "✨ THREE MATCH! ✨"}
-							{result.matchType === "two" && "⭐ TWO MATCH! ⭐"}
-							{result.matchType === "none" && "ハズレ..."}
-						</p>
+			{/* === ステップ1: ベット画面 === */}
+			{step === "bet" && (
+				<div className="space-y-6">
+					{/* リール（静止状態） */}
+					<div className="bg-black rounded-xl p-6 border-4 border-yellow-400">
+						<ReelDisplay />
 					</div>
-				)}
-			</div>
 
-			{/* ベット額入力 */}
-			<div className="mb-4">
-				<label className="text-white font-bold mb-1 block text-sm">ベット額:</label>
-				<div className="flex gap-2">
-					<Input
-						type="number"
-						value={betAmount.toString()}
-						onChange={e => setBetAmount(parseInt(e.target.value) || 0)}
-						disabled={isSpinning || isAnimating}
-						className="text-white"
-						classNames={{
-							input: "bg-gray-800 text-yellow-300 font-bold",
-							inputWrapper: "border-2 border-yellow-400",
-						}}
-						placeholder="ベット額"
-					/>
-					<Button
-						onPress={handleSpin}
-						isLoading={isSpinning || isAnimating}
-						isDisabled={isSpinning || isAnimating}
-						size="md"
-						className="bg-linear-to-r from-yellow-400 to-red-500 text-black font-bold px-6 hover:shadow-lg"
-					>
-						{isAnimating ? "中..." : "スピン"}
-					</Button>
-				</div>
-			</div>
+					{/* ベット入力 */}
+					<div className="bg-black/50 rounded-xl p-6 border-2 border-yellow-400">
+						<h2 className="text-xl font-bold text-yellow-300 mb-4 text-center">
+							💰 ベット額を入力
+						</h2>
+						<div className="flex flex-col gap-4">
+							<div className="flex gap-2 justify-center">
+								{[10, 50, 100, 500].map(amount => (
+									<Button
+										key={amount}
+										size="sm"
+										variant={betAmount === amount ? "solid" : "bordered"}
+										className={`${
+											betAmount === amount
+												? "bg-yellow-500 text-black"
+												: "border-yellow-400 text-yellow-300"
+										}`}
+										onPress={() => setBetAmount(amount)}
+									>
+										{amount}
+									</Button>
+								))}
+							</div>
+							<div className="flex gap-2 items-center justify-center">
+								<Input
+									type="number"
+									value={betAmount.toString()}
+									onChange={e => setBetAmount(parseInt(e.target.value) || 0)}
+									className="max-w-[150px]"
+									classNames={{
+										input: "bg-gray-800 text-yellow-300 font-bold text-center text-xl",
+										inputWrapper: "border-2 border-yellow-400",
+									}}
+								/>
+								<span className="text-yellow-300 font-bold">copia</span>
+							</div>
+							<Button
+								onPress={handleBet}
+								isLoading={isProcessing}
+								size="lg"
+								className="bg-gradient-to-r from-green-500 to-emerald-600 text-white font-bold text-xl py-6 shadow-lg hover:shadow-xl transition-all"
+							>
+								💳 ベットして決済へ
+							</Button>
+						</div>
+					</div>
 
-			{/* メッセージ */}
-			{message && (
-				<div
-					className={`p-3 rounded-lg text-center font-bold text-sm mb-3 ${
-						message.type === "error"
-							? "bg-red-900 text-red-300 border-2 border-red-400"
-							: message.type === "success"
-								? "bg-green-900 text-green-300 border-2 border-green-400"
-								: "bg-blue-900 text-blue-300 border-2 border-blue-400"
-					}`}
-				>
-					{message.text}
+					{/* エラー表示 */}
+					{error && (
+						<div className="bg-red-900/80 border-2 border-red-400 rounded-lg p-4 text-center">
+							<p className="text-red-300 font-bold">{error}</p>
+						</div>
+					)}
 				</div>
 			)}
 
-			{/* 結果詳細 */}
-			{result && (
-				<div className="mt-6 bg-black bg-opacity-50 rounded-lg p-4 border-2 border-yellow-300">
-					<div className="text-white space-y-2 text-center">
-						<p>
-							ベット額:{" "}
-							<span className="text-yellow-300 font-bold">{result.betAmount}</span>{" "}
-							copia
-						</p>
-						<p>
-							配当:{" "}
-							<span className="text-green-300 font-bold">{result.winAmount}</span>{" "}
-							copia
-						</p>
-						<p>
-							差額:{" "}
-							<span
-								className={
-									result.winAmount >= result.betAmount
-										? "text-green-300"
-										: "text-red-300"
-								}
-							>
-								{result.winAmount >= result.betAmount ? "+" : ""}
-								{result.winAmount - result.betAmount}
-							</span>{" "}
-							copia
+			{/* === ステップ2: スピン中 === */}
+			{step === "spinning" && (
+				<div className="space-y-6">
+					<div className="bg-black rounded-xl p-6 border-4 border-yellow-400">
+						<ReelDisplay />
+					</div>
+					<div className="text-center">
+						<p className="text-2xl text-yellow-300 font-bold animate-pulse">
+							🎲 スピン中... 🎲
 						</p>
 					</div>
+				</div>
+			)}
+
+			{/* === ステップ3: 結果画面 === */}
+			{step === "result" && result && (
+				<div className="space-y-6">
+					{/* 結果リール */}
+					<div className="bg-black rounded-xl p-6 border-4 border-yellow-400">
+						<ReelDisplay showResult />
+					</div>
+
+					{/* 結果表示 */}
+					<div
+						className={`rounded-xl p-8 text-center border-4 ${
+							result.winAmount > 0
+								? "bg-gradient-to-b from-green-800 to-green-900 border-green-400"
+								: "bg-gradient-to-b from-gray-800 to-gray-900 border-gray-500"
+						}`}
+					>
+						{result.winAmount > 0 ? (
+							<>
+								<p className="text-5xl mb-4">
+									{result.matchType === "jackpot" && "🎉🎊🎉"}
+									{result.matchType === "three" && "✨🎊✨"}
+									{result.matchType === "two" && "⭐✨⭐"}
+								</p>
+								<p className="text-3xl font-bold text-green-300 mb-2">
+									{result.matchType === "jackpot" && "JACKPOT!!!"}
+									{result.matchType === "three" && "3つ揃った！"}
+									{result.matchType === "two" && "2つ揃った！"}
+								</p>
+								<p className="text-5xl font-bold text-yellow-300 mb-4">
+									+{result.winAmount} copia
+								</p>
+								<p className="text-lg text-green-200">
+									利益:{" "}
+									<span className="font-bold">
+										+{result.winAmount - result.betAmount}
+									</span>{" "}
+									copia
+								</p>
+							</>
+						) : (
+							<>
+								<p className="text-5xl mb-4">😢</p>
+								<p className="text-3xl font-bold text-gray-300 mb-2">ハズレ...</p>
+								<p className="text-4xl font-bold text-red-400 mb-4">
+									-{result.betAmount} copia
+								</p>
+							</>
+						)}
+					</div>
+
+					{/* 詳細 */}
+					<div className="bg-black/50 rounded-lg p-4 border border-yellow-400/50">
+						<div className="flex justify-around text-center">
+							<div>
+								<p className="text-gray-400 text-sm">ベット額</p>
+								<p className="text-yellow-300 font-bold text-xl">
+									{result.betAmount}
+								</p>
+							</div>
+							<div>
+								<p className="text-gray-400 text-sm">配当</p>
+								<p className="text-green-300 font-bold text-xl">
+									{result.winAmount}
+								</p>
+							</div>
+							<div>
+								<p className="text-gray-400 text-sm">収支</p>
+								<p
+									className={`font-bold text-xl ${result.winAmount >= result.betAmount ? "text-green-400" : "text-red-400"}`}
+								>
+									{result.winAmount >= result.betAmount ? "+" : ""}
+									{result.winAmount - result.betAmount}
+								</p>
+							</div>
+						</div>
+					</div>
+
+					{/* もう一度プレイ */}
+					<Button
+						onPress={handlePlayAgain}
+						size="lg"
+						className="w-full bg-gradient-to-r from-yellow-500 to-orange-500 text-black font-bold text-xl py-6 shadow-lg"
+					>
+						🔄 もう一度プレイ
+					</Button>
 				</div>
 			)}
 		</div>
